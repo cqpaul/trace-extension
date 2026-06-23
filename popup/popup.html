@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trace（迹溯）</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="trace-popup">
+    <!-- 头部 -->
+    <header class="popup-header">
+      <div class="logo">
+        <span class="logo-icon">◉</span>
+        <span class="logo-text">Trace（迹溯）</span>
+      </div>
+      <div class="header-actions">
+        <button id="btn-settings" class="icon-btn" title="设置">⚙</button>
+        <button id="btn-dashboard" class="icon-btn" title="全屏报表">⛶</button>
+      </div>
+    </header>
+
+    <!-- 加载状态 -->
+    <div id="loading-state" class="loading">正在加载今日数据...</div>
+
+    <!-- 主内容 -->
+    <main id="main-content" class="hidden">
+      <!-- 今日概览 -->
+      <section class="overview-card">
+        <div class="duration-display">
+          <span id="total-duration" class="duration-number">0h 0m</span>
+          <span class="duration-label">今日浏览时长</span>
+        </div>
+        <div class="overview-stats">
+          <span id="domain-count">0 个网站</span>
+          <span class="dot-separator">·</span>
+          <span id="page-count">0 个页面</span>
+        </div>
+      </section>
+
+      <!-- 分类分布 -->
+      <section class="section">
+        <h3 class="section-title">🥧 时间分布</h3>
+        <div class="chart-row">
+          <div class="donut-chart-wrapper">
+            <svg id="donut-chart" viewBox="0 0 100 100" class="donut-chart">
+              <circle cx="50" cy="50" r="40" fill="none" stroke="#1e293b" stroke-width="12" />
+              <circle id="donut-bg" cx="50" cy="50" r="40" fill="none" stroke="#334155" stroke-width="12" />
+              <!-- 动态生成的扇形将插入这里 -->
+            </svg>
+            <div class="donut-center">
+              <span id="top-category-percent">0%</span>
+              <span id="top-category-name">-</span>
+            </div>
+          </div>
+          <div id="category-legend" class="category-legend">
+            <!-- 动态生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Top 域名 -->
+      <section class="section">
+        <h3 class="section-title">🔥 今日足迹 Top 5</h3>
+        <ul id="top-domains-list" class="domain-list">
+          <!-- 动态生成 -->
+        </ul>
+      </section>
+
+      <!-- 24h 热力条 -->
+      <section class="section">
+        <h3 class="section-title">📈 今日活跃曲线</h3>
+        <div class="heatmap-container">
+          <div id="heatmap-bars" class="heatmap-bars">
+            <!-- 24个柱子 -->
+          </div>
+          <div class="heatmap-labels">
+            <span>0</span><span>4</span><span>8</span><span>12</span><span>16</span><span>20</span><span>24</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 设置面板（默认隐藏） -->
+    <div id="settings-panel" class="settings-panel hidden">
+      <div class="settings-header">
+        <button id="btn-back" class="icon-btn">←</button>
+        <span>设置</span>
+      </div>
+      <div class="settings-body">
+        <label class="setting-item">
+          <span>数据采集</span>
+          <input type="checkbox" id="setting-tracking" checked>
+        </label>
+        <label class="setting-item">
+          <span>显示 Badge 时长</span>
+          <input type="checkbox" id="setting-badge" checked>
+        </label>
+        <label class="setting-item">
+          <span>计时粒度</span>
+          <select id="setting-granularity">
+            <option value="domain">按域名聚合</option>
+            <option value="url">按完整 URL</option>
+          </select>
+        </label>
+        <div class="setting-actions">
+          <button id="btn-export" class="btn-secondary">导出数据 (JSON)</button>
+          <button id="btn-clear" class="btn-danger">清除所有数据</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 空状态 -->
+    <div id="empty-state" class="empty-state hidden">
+      <div class="empty-icon">🍃</div>
+      <p>今日还没有浏览记录</p>
+      <p class="empty-hint">去浏览网页吧，Trace 会默默为你记录时光。</p>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

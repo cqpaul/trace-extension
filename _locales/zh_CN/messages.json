@@ -1,0 +1,10 @@
+{
+  "extName": {
+    "message": "Trace（迹溯）- 浏览时光追踪",
+    "description": "扩展名称"
+  },
+  "extDescription": {
+    "message": "静默追踪你的网页浏览时光，生成时间洞察报告。所有数据本地存储，隐私优先。",
+    "description": "扩展描述"
+  }
+}

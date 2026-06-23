@@ -1,0 +1,816 @@
+/**
+ * Trace Dashboard 主逻辑
+ */
+
+(function () {
+  'use strict';
+
+  // ==================== 常量 ====================
+  const CATEGORY_COLORS = {
+    '开发': '#6b8cae',
+    '监控': '#6b9e8a',
+    'AI': '#8a7db8',
+    '文档': '#b8986a',
+    '其他': '#6b7280'
+  };
+  const ALL_CATEGORIES = Object.keys(CATEGORY_COLORS);
+  const CAT_COLORS_ARR = ALL_CATEGORIES.map(c => CATEGORY_COLORS[c]);
+
+  // 动态生成分类颜色（预设分类固定，新分类按名称哈希生成）
+  function getCategoryColor(category) {
+    if (CATEGORY_COLORS[category]) return CATEGORY_COLORS[category];
+    let hash = 0;
+    for (let i = 0; i < category.length; i++) {
+      hash = category.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    const hue = Math.abs(hash % 360);
+    return `hsl(${hue}, 40%, 55%)`;
+  }
+
+  const CHART_OPTIONS_BASE = {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: {
+        labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 }
+      },
+      tooltip: {
+        backgroundColor: 'rgba(15,23,42,0.95)',
+        titleColor: '#fff',
+        bodyColor: 'rgba(255,255,255,0.8)',
+        borderColor: 'rgba(255,255,255,0.1)',
+        borderWidth: 1,
+        padding: 10,
+        cornerRadius: 8
+      }
+    },
+    scales: {
+      x: {
+        ticks: { color: 'rgba(148,163,184,0.6)', font: { size: 11 } },
+        grid: { color: 'rgba(255,255,255,0.04)' },
+        border: { display: false }
+      },
+      y: {
+        ticks: { color: 'rgba(148,163,184,0.6)', font: { size: 11 } },
+        grid: { color: 'rgba(255,255,255,0.04)' },
+        border: { display: false }
+      }
+    }
+  };
+
+  // ==================== 状态 ====================
+  let currentDate = new Date();
+  let weekEndDate = new Date();
+  let chartInstances = {};
+
+  // ==================== 工具函数 ====================
+  function formatDuration(ms) {
+    const s = Math.round(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  function formatDate(d) {
+    return d.toISOString().split('T')[0];
+  }
+
+  function formatDateLabel(d) {
+    const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    return `${d.getMonth() + 1}/${d.getDate()} ${days[d.getDay()]}`;
+  }
+
+  function addDays(date, days) {
+    const d = new Date(date);
+    d.setDate(d.getDate() + days);
+    return d;
+  }
+
+  function destroyChart(id) {
+    if (chartInstances[id]) {
+      chartInstances[id].destroy();
+      delete chartInstances[id];
+    }
+  }
+
+  // ==================== 导航 ====================
+  function switchView(view) {
+    document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
+    document.querySelectorAll('.view-section').forEach(el => el.classList.toggle('active', el.id === 'view-' + view));
+
+    if (view === 'day') loadDayView(formatDate(currentDate));
+    else if (view === 'week') loadWeekView(formatDate(weekEndDate));
+    else if (view === 'domain') loadDomainList();
+  }
+
+  document.querySelectorAll('.nav-item').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // ==================== 日视图 ====================
+  async function loadDayView(dateStr) {
+    if (dayCalendar) {
+      dayCalendar.selectedDate = dateStr;
+      dayCalendar.setDisplayText(dateStr);
+    }
+
+    const [{ stats }, { sessions }] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+    ]);
+
+    if (!stats || stats.totalDuration === 0) {
+      document.getElementById('day-total').textContent = '0h 0m';
+      document.getElementById('day-domains').textContent = '0';
+      document.getElementById('day-pages').textContent = '0';
+      document.getElementById('day-top-cat').textContent = '-';
+      destroyChart('day');
+      document.getElementById('day-domain-list').innerHTML = '<div class="empty-tip">当日无数据</div>';
+      return;
+    }
+
+    document.getElementById('day-total').textContent = formatDuration(stats.totalDuration);
+    document.getElementById('day-domains').textContent = stats.domainCount || 0;
+    document.getElementById('day-pages').textContent = stats.pageCount || 0;
+
+    const topCat = Object.entries(stats.categoryBreakdown || {}).sort((a, b) => b[1] - a[1])[0];
+    document.getElementById('day-top-cat').textContent = topCat ? topCat[0] : '-';
+
+    renderDayChart(sessions);
+    renderDayDomainList(stats.topDomains || []);
+  }
+
+  function renderDayChart(sessions) {
+    destroyChart('day');
+    const canvas = document.getElementById('day-chart');
+    if (!canvas) return;
+
+    const hourlyByCat = {};
+    (sessions || []).forEach(s => {
+      const h = new Date(s.startTime).getHours();
+      const cat = s.category || '其他';
+      const mins = Math.round((s.duration || 0) / 60000);
+      if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
+      hourlyByCat[cat][h] += mins;
+    });
+
+    const datasets = Object.keys(hourlyByCat).filter(c => hourlyByCat[c].some(v => v > 0)).map(cat => ({
+      label: cat,
+      data: hourlyByCat[cat],
+      backgroundColor: getCategoryColor(cat),
+      borderRadius: 3,
+      barThickness: 'flex',
+      maxBarThickness: 20
+    }));
+
+    chartInstances.day = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: Array.from({ length: 24 }, (_, i) => `${i}时`),
+        datasets
+      },
+      options: {
+        ...CHART_OPTIONS_BASE,
+        scales: {
+          ...CHART_OPTIONS_BASE.scales,
+          x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
+          y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+        }
+      }
+    });
+  }
+
+  function renderDayDomainList(topDomains) {
+    const container = document.getElementById('day-domain-list');
+    if (!topDomains.length) {
+      container.innerHTML = '<div class="empty-tip">无数据</div>';
+      return;
+    }
+    container.innerHTML = `
+      <div class="table-row table-header">
+        <span>排名</span><span>域名</span><span>时长</span><span>占比</span><span>分类</span>
+      </div>
+      ${topDomains.map((d, i) => {
+        const color = getCategoryColor(d.category || '其他');
+        const total = topDomains.reduce((s, x) => s + x.duration, 0);
+        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
+        return `
+          <div class="table-row">
+            <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+            <span class="table-cell-domain">${d.domain}</span>
+            <span class="table-cell-duration">${formatDuration(d.duration)}</span>
+            <span class="table-cell-duration">${pct}%</span>
+            <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
+          </div>
+        `;
+      }).join('')}
+    `;
+  }
+
+
+
+  // ==================== 周视图 ====================
+  async function loadWeekView(endStr) {
+    const end = new Date(endStr);
+    const start = addDays(end, -6);
+    if (weekCalendar) {
+      weekCalendar.selectedDate = endStr;
+      const ws = addDays(end, -6);
+      weekCalendar.setDisplayText(`${formatDate(ws)} ~ ${formatDate(end)}`);
+    }
+
+    const dates = [];
+    for (let i = 0; i < 7; i++) dates.push(formatDate(addDays(start, i)));
+
+    const statsList = await Promise.all(dates.map(d =>
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+    ));
+
+    renderWeekChart(statsList, dates);
+    renderWeekPie(statsList);
+  }
+
+  function renderWeekChart(statsList, dates) {
+    destroyChart('week');
+    const canvas = document.getElementById('week-chart');
+    if (!canvas) return;
+
+    const dailyByCat = {};
+    statsList.forEach((stats, idx) => {
+      if (!stats) return;
+      Object.entries(stats.categoryBreakdown || {}).forEach(([cat, ms]) => {
+        if (!dailyByCat[cat]) dailyByCat[cat] = new Array(7).fill(0);
+        dailyByCat[cat][idx] += Math.round(ms / 60000);
+      });
+    });
+
+    const datasets = Object.keys(dailyByCat).filter(c => dailyByCat[c].some(v => v > 0)).map(cat => ({
+      label: cat,
+      data: dailyByCat[cat],
+      backgroundColor: getCategoryColor(cat),
+      borderRadius: 4,
+      barThickness: 'flex',
+      maxBarThickness: 40
+    }));
+
+    chartInstances.week = new Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels: dates.map(d => formatDateLabel(new Date(d))),
+        datasets
+      },
+      options: {
+        ...CHART_OPTIONS_BASE,
+        onClick: (evt, elements) => {
+          if (elements.length > 0) {
+            const idx = elements[0].index;
+            currentDate = new Date(dates[idx]);
+            switchView('day');
+          }
+        },
+        scales: {
+          ...CHART_OPTIONS_BASE.scales,
+          x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
+          y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+        }
+      }
+    });
+  }
+
+  function renderWeekPie(statsList) {
+    destroyChart('weekPie');
+    const canvas = document.getElementById('week-pie-chart');
+    if (!canvas) return;
+
+    const totals = {};
+    statsList.forEach(s => {
+      if (!s) return;
+      Object.entries(s.categoryBreakdown || {}).forEach(([cat, ms]) => {
+        totals[cat] = (totals[cat] || 0) + ms;
+      });
+    });
+
+    const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+
+    chartInstances.weekPie = new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: entries.map(e => e[0]),
+        datasets: [{
+          data: entries.map(e => Math.round(e[1] / 60000)),
+          backgroundColor: entries.map(e => getCategoryColor(e[0])),
+          borderWidth: 0,
+          hoverOffset: 8
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '60%',
+        plugins: {
+          legend: {
+            position: 'right',
+            labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 }
+          }
+        }
+      }
+    });
+  }
+
+
+
+  // ==================== 域名详情 ====================
+
+  let allDomainNames = [];
+  let currentSelectedDomain = null;
+
+  // 域名模糊匹配
+  function matchDomain(sessionDomain, query) {
+    if (!sessionDomain || !query) return false;
+    const q = query.toLowerCase().trim();
+    const d = sessionDomain.toLowerCase();
+    if (d === q) return true;
+    if (d.endsWith('.' + q)) return true;
+    if (d.includes(q)) return true;
+    return false;
+  }
+
+  // 上部：加载当日域名列表
+  async function loadDomainList() {
+    const today = formatDate(new Date());
+    const { stats } = await chrome.runtime.sendMessage({ type: 'getDailyStats', date: today });
+    const container = document.getElementById('domain-list-table');
+
+    if (!stats || !stats.topDomains || stats.topDomains.length === 0) {
+      container.innerHTML = '<span class="empty-tip">今日暂无浏览数据</span>';
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="table-row table-header">
+        <span>排名</span><span>域名</span><span>停留时长</span><span>占比</span><span>分类</span>
+      </div>
+      ${stats.topDomains.map((d, i) => {
+        const color = getCategoryColor(d.category || '其他');
+        const total = stats.topDomains.reduce((s, x) => s + x.duration, 0);
+        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
+        return `
+          <div class="table-row clickable" data-domain="${d.domain}">
+            <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+            <span class="table-cell-domain">${d.domain}</span>
+            <span class="table-cell-duration">${formatDuration(d.duration)}</span>
+            <span class="table-cell-duration">${pct}%</span>
+            <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
+          </div>
+        `;
+      }).join('')}
+    `;
+
+    container.querySelectorAll('.clickable').forEach(row => {
+      row.addEventListener('click', () => {
+        const domain = row.dataset.domain;
+        // 高亮当前行
+        container.querySelectorAll('.clickable').forEach(r => r.classList.remove('active'));
+        row.classList.add('active');
+        showDomainDetail(domain);
+      });
+    });
+
+    // 默认选中第一条并展示详情
+    const firstRow = container.querySelector('.clickable');
+    if (firstRow) {
+      firstRow.classList.add('active');
+      showDomainDetail(firstRow.dataset.domain);
+    }
+
+    // 双击分类标签编辑
+    container.querySelectorAll('.cat-tag').forEach(tag => {
+      tag.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        const row = tag.closest('.clickable');
+        if (!row) return;
+        const domain = row.dataset.domain;
+        const currentCat = tag.textContent;
+        const cell = tag.parentElement;
+
+        const input = document.createElement('input');
+        input.type = 'text';
+        input.className = 'cat-input';
+        input.value = currentCat;
+        input.setAttribute('list', 'cat-datalist');
+
+        cell.innerHTML = '';
+        cell.appendChild(input);
+        input.focus();
+        input.select();
+
+        let saved = false;
+        const save = async (newCat) => {
+          if (saved) return;
+          saved = true;
+          newCat = newCat.trim();
+          if (newCat && newCat !== currentCat) {
+            await chrome.runtime.sendMessage({
+              type: 'updateDomainCategory',
+              data: { domain, category: newCat }
+            });
+            // 重新加载列表确保同步
+            loadDomainList();
+            // 若当前正在查看该域名详情，同步刷新
+            if (currentSelectedDomain && matchDomain(domain, currentSelectedDomain)) {
+              showDomainDetail(currentSelectedDomain);
+            }
+          } else {
+            cell.innerHTML = '';
+            cell.appendChild(tag);
+          }
+        };
+
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') save(input.value);
+          if (e.key === 'Escape') {
+            saved = true;
+            cell.innerHTML = '';
+            cell.appendChild(tag);
+          }
+        });
+        input.addEventListener('blur', () => save(input.value));
+      });
+    });
+  }
+
+  // 下部：展示域名详情
+  async function showDomainDetail(domain) {
+    currentSelectedDomain = domain;
+    const detailArea = document.getElementById('domain-detail-area');
+
+    const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: '', limit: 2000 });
+    const filtered = (sessions || []).filter(s => matchDomain(s.domain, domain)).sort((a, b) => b.startTime - a.startTime);
+
+    if (filtered.length === 0) {
+      detailArea.classList.add('hidden');
+      return;
+    }
+
+    detailArea.classList.remove('hidden');
+
+    const totalMs = filtered.reduce((s, x) => s + (x.duration || 0), 0);
+    const avgMs = totalMs / filtered.length;
+
+    document.getElementById('domain-total').textContent = formatDuration(totalMs);
+    document.getElementById('domain-visits').textContent = filtered.length;
+    document.getElementById('domain-avg').textContent = formatDuration(avgMs);
+
+    renderDomainChart(filtered);
+    renderDomainTimeline(filtered.slice(0, 20));
+  }
+
+  function renderDomainChart(sessions) {
+    destroyChart('domain');
+    const canvas = document.getElementById('domain-chart');
+    if (!canvas) return;
+
+    const byDate = {};
+    const today = new Date();
+    for (let i = 29; i >= 0; i--) {
+      const d = formatDate(addDays(today, -i));
+      byDate[d] = 0;
+    }
+
+    sessions.forEach(s => {
+      const d = new Date(s.startTime).toISOString().split('T')[0];
+      if (byDate[d] !== undefined) byDate[d] += (s.duration || 0);
+    });
+
+    const labels = Object.keys(byDate);
+    const data = Object.values(byDate).map(ms => Math.round(ms / 60000));
+
+    chartInstances.domain = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels: labels.map((d, i) => i % 5 === 0 ? d.slice(5) : ''),
+        datasets: [{
+          label: '停留时长（分钟）',
+          data,
+          borderColor: '#3b82f6',
+          backgroundColor: 'rgba(59,130,246,0.15)',
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointHoverRadius: 6
+        }]
+      },
+      options: CHART_OPTIONS_BASE
+    });
+  }
+
+  function renderDomainTimeline(sessions) {
+    const container = document.getElementById('domain-timeline');
+    container.innerHTML = sessions.map(s => {
+      const date = new Date(s.startTime);
+      const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      return `
+        <div class="timeline-item">
+          <div class="timeline-time">${timeStr}</div>
+          <div class="timeline-body">
+            <div class="timeline-title">${s.title || s.domain}</div>
+            <div class="timeline-summary">${s.summary || ''}</div>
+            ${(s.keywords || []).length ? `<div class="timeline-keywords">${s.keywords.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
+          </div>
+          <div style="white-space:nowrap;font-size:12px;color:rgba(148,163,184,0.6)">${formatDuration(s.duration || 0)}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // 自动补全
+  async function updateDomainSuggest(keyword) {
+    const list = document.getElementById('domain-suggest');
+    if (!keyword || keyword.length < 2) {
+      list.classList.add('hidden');
+      return;
+    }
+
+    if (allDomainNames.length === 0) {
+      const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: '', limit: 2000 });
+      const set = new Set((sessions || []).map(s => s.domain).filter(Boolean));
+      allDomainNames = Array.from(set).sort();
+    }
+
+    const matches = allDomainNames.filter(d => d.toLowerCase().includes(keyword.toLowerCase())).slice(0, 8);
+    if (matches.length === 0) {
+      list.classList.add('hidden');
+      return;
+    }
+
+    list.innerHTML = matches.map(d => `<li data-domain="${d}">${d}</li>`).join('');
+    list.classList.remove('hidden');
+
+    list.querySelectorAll('li').forEach(li => {
+      li.addEventListener('click', () => {
+        const domain = li.dataset.domain;
+        document.getElementById('domain-input').value = domain;
+        list.classList.add('hidden');
+        showDomainDetail(domain);
+      });
+    });
+  }
+
+  document.getElementById('domain-search').addEventListener('click', () => {
+    const domain = document.getElementById('domain-input').value.trim();
+    if (domain) showDomainDetail(domain);
+  });
+
+  document.getElementById('domain-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      document.getElementById('domain-suggest').classList.add('hidden');
+      document.getElementById('domain-search').click();
+    }
+  });
+
+  document.getElementById('domain-input').addEventListener('input', e => {
+    updateDomainSuggest(e.target.value.trim());
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.search-box')) {
+      document.getElementById('domain-suggest').classList.add('hidden');
+    }
+  });
+
+  // ==================== 确认弹窗 ====================
+  function showConfirmDialog(title, message) {
+    return new Promise((resolve) => {
+      const modal = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-title');
+      const msgEl = document.getElementById('confirm-message');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      const okBtn = document.getElementById('confirm-ok');
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      modal.classList.remove('hidden');
+
+      const close = (result) => {
+        modal.classList.add('hidden');
+        cancelBtn.removeEventListener('click', onCancel);
+        okBtn.removeEventListener('click', onOk);
+        modal.removeEventListener('click', onOverlayClick);
+        resolve(result);
+      };
+
+      const onCancel = () => close(false);
+      const onOk = () => close(true);
+      const onOverlayClick = (e) => { if (e.target === modal) close(false); };
+
+      cancelBtn.addEventListener('click', onCancel);
+      okBtn.addEventListener('click', onOk);
+      modal.addEventListener('click', onOverlayClick);
+    });
+  }
+
+  // ==================== 导出 / 清除 ====================
+  async function exportData() {
+    const confirmed = await showConfirmDialog('导出数据', '确定要导出所有浏览记录为 JSON 文件吗？');
+    if (!confirmed) return;
+    try {
+      const { data } = await chrome.runtime.sendMessage({ type: 'exportAllData' });
+      if (!data) return;
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `trace-data-${formatDate(new Date())}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('导出失败: ' + err.message);
+    }
+  }
+
+  async function clearData() {
+    const confirmed = await showConfirmDialog('清除数据', '确定要清除所有浏览记录吗？此操作不可恢复。');
+    if (!confirmed) return;
+    try {
+      await chrome.runtime.sendMessage({ type: 'clearAllData' });
+      location.reload();
+    } catch (err) {
+      alert('清除失败: ' + err.message);
+    }
+  }
+
+  document.getElementById('btn-export').addEventListener('click', exportData);
+  document.getElementById('btn-clear').addEventListener('click', clearData);
+
+  // ==================== 自定义日历组件 ====================
+  class CalendarPicker {
+    constructor(options) {
+      this.trigger = document.getElementById(options.triggerId);
+      this.popup = document.getElementById(options.popupId);
+      this.daysContainer = document.getElementById(options.daysId);
+      this.titleEl = document.getElementById(options.titleId);
+      this.prevBtn = document.getElementById(options.prevId);
+      this.nextBtn = document.getElementById(options.nextId);
+      this.onSelect = options.onSelect;
+      this.weekMode = options.weekMode || false;
+      this.hintEl = options.hintId ? document.getElementById(options.hintId) : null;
+
+      this.viewDate = new Date();
+      this.selectedDate = null;
+      this.today = new Date();
+      this.todayStr = formatDate(this.today);
+
+      this.bindEvents();
+    }
+
+    bindEvents() {
+      this.trigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.toggle();
+      });
+      this.prevBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.viewDate.setMonth(this.viewDate.getMonth() - 1);
+        this.render();
+      });
+      this.nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.viewDate.setMonth(this.viewDate.getMonth() + 1);
+        this.render();
+      });
+      this.popup.addEventListener('click', (e) => e.stopPropagation());
+      document.addEventListener('click', () => this.hide());
+    }
+
+    toggle() {
+      const isHidden = this.popup.classList.contains('hidden');
+      document.querySelectorAll('.calendar-popup').forEach(p => p.classList.add('hidden'));
+      if (isHidden) {
+        this.popup.classList.remove('hidden');
+        this.render();
+      }
+    }
+
+    hide() {
+      this.popup.classList.add('hidden');
+    }
+
+    render() {
+      const year = this.viewDate.getFullYear();
+      const month = this.viewDate.getMonth();
+      this.titleEl.textContent = `${year}年${month + 1}月`;
+
+      const firstDay = new Date(year, month, 1);
+      const lastDay = new Date(year, month + 1, 0);
+      const startOffset = firstDay.getDay();
+
+      let html = '';
+
+      const prevMonthLastDay = new Date(year, month, 0).getDate();
+      for (let i = startOffset - 1; i >= 0; i--) {
+        const d = prevMonthLastDay - i;
+        html += `<div class="cal-day other-month">${d}</div>`;
+      }
+
+      for (let d = 1; d <= lastDay.getDate(); d++) {
+        const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const classes = ['cal-day'];
+        if (dateStr === this.todayStr) classes.push('today');
+        if (this.selectedDate && dateStr === this.selectedDate) classes.push('selected');
+        html += `<div class="${classes.join(' ')}" data-date="${dateStr}">${d}</div>`;
+      }
+
+      const totalCells = startOffset + lastDay.getDate();
+      const nextPadding = (7 - (totalCells % 7)) % 7;
+      for (let d = 1; d <= nextPadding; d++) {
+        html += `<div class="cal-day other-month">${d}</div>`;
+      }
+
+      this.daysContainer.innerHTML = html;
+
+      this.daysContainer.querySelectorAll('.cal-day:not(.other-month)').forEach(el => {
+        el.addEventListener('click', () => {
+          const dateStr = el.dataset.date;
+          this.selectedDate = dateStr;
+          this.onSelect(dateStr);
+          this.hide();
+          this.render();
+        });
+
+        if (this.weekMode) {
+          el.addEventListener('mouseenter', () => {
+            this.highlightWeek(el.dataset.date);
+          });
+        }
+      });
+
+      if (this.weekMode) {
+        this.daysContainer.addEventListener('mouseleave', () => this.clearWeekHighlight());
+      }
+    }
+
+    highlightWeek(dateStr) {
+      const d = new Date(dateStr);
+      const end = new Date(d);
+      const start = addDays(d, -6);
+      const startStr = formatDate(start);
+      const endStr = formatDate(end);
+
+      this.daysContainer.querySelectorAll('.cal-day:not(.other-month)').forEach(el => {
+        const ds = el.dataset.date;
+        if (ds >= startStr && ds <= endStr) {
+          el.classList.add('week-hover');
+        } else {
+          el.classList.remove('week-hover');
+        }
+      });
+
+      if (this.hintEl) {
+        this.hintEl.textContent = `${startStr} ~ ${endStr}`;
+      }
+    }
+
+    clearWeekHighlight() {
+      this.daysContainer.querySelectorAll('.cal-day').forEach(el => el.classList.remove('week-hover'));
+    }
+
+    setDisplayText(text) {
+      this.trigger.querySelector('.date-text').textContent = text;
+    }
+  }
+
+  // 日视图日历
+  const dayCalendar = new CalendarPicker({
+    triggerId: 'day-date-trigger',
+    popupId: 'day-calendar-popup',
+    prevId: 'day-cal-prev',
+    nextId: 'day-cal-next',
+    titleId: 'day-cal-title',
+    daysId: 'day-cal-days',
+    onSelect: (dateStr) => {
+      currentDate = new Date(dateStr);
+      loadDayView(dateStr);
+    }
+  });
+
+  // 周视图日历
+  const weekCalendar = new CalendarPicker({
+    triggerId: 'week-date-trigger',
+    popupId: 'week-calendar-popup',
+    prevId: 'week-cal-prev',
+    nextId: 'week-cal-next',
+    titleId: 'week-cal-title',
+    daysId: 'week-cal-days',
+    hintId: 'week-cal-hint',
+    weekMode: true,
+    onSelect: (dateStr) => {
+      weekEndDate = new Date(dateStr);
+      loadWeekView(dateStr);
+    }
+  });
+
+  // ==================== 初始化 ====================
+  loadDayView(formatDate(currentDate));
+
+})();

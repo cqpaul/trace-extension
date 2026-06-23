@@ -1,0 +1,193 @@
+/**
+ * Trace Extension - Content Script
+ * 在每个网页中注入，提取页面内容、关键词，回传给 Service Worker
+ */
+
+(function () {
+  'use strict';
+
+  // 避免重复执行
+  if (window.__traceContentScriptInjected) return;
+  window.__traceContentScriptInjected = true;
+
+  // ==================== 工具函数 ====================
+
+  function getDomain(url) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return '';
+    }
+  }
+
+  function getMetaDescription() {
+    const meta = document.querySelector('meta[name="description"]') ||
+                 document.querySelector('meta[property="og:description"]');
+    return meta ? (meta.getAttribute('content') || '').trim() : '';
+  }
+
+  function getHeadingText() {
+    const h1 = document.querySelector('h1');
+    if (h1) return h1.textContent.trim();
+    const h2 = document.querySelector('h2');
+    if (h2) return h2.textContent.trim();
+    return '';
+  }
+
+  function isSearchEnginePage(url) {
+    const searchPatterns = [
+      /google\.com.*[?&]q=/,
+      /bing\.com.*[?&]q=/,
+      /baidu\.com.*[?&](wd|word)=/,
+      /sogou\.com.*[?&]query=/,
+      /so\.com.*[?&]q=/,
+      /duckduckgo\.com.*[?&]q=/,
+      /yahoo\.com.*[?&]p=/,
+      /zhihu\.com\/search.*[?&]q=/
+    ];
+    return searchPatterns.some(p => p.test(url));
+  }
+
+  function extractSearchKeyword(url) {
+    try {
+      const urlObj = new URL(url);
+      const params = urlObj.searchParams;
+      const q = params.get('q') || params.get('wd') || params.get('word') ||
+                params.get('query') || params.get('p') || params.get('text');
+      return q ? decodeURIComponent(q).trim() : '';
+    } catch {
+      return '';
+    }
+  }
+
+  function isVideoPage() {
+    const videoSelectors = [
+      'video', 'iframe[src*="youtube"]', 'iframe[src*="bilibili"]',
+      '.video-player', '#player', '.bilibili-player'
+    ];
+    return videoSelectors.some(sel => document.querySelector(sel));
+  }
+
+  function isImageGallery() {
+    const images = document.querySelectorAll('img');
+    const bodyText = document.body ? document.body.textContent.trim().length : 0;
+    return images.length > 10 && bodyText < 500;
+  }
+
+  // ==================== 主逻辑 ====================
+
+  async function analyzePage() {
+    const url = location.href;
+    const domain = getDomain(url);
+    const title = document.title || '';
+
+    // 过滤无效页面
+    if (!document.body || document.body.textContent.trim().length < 50) {
+      console.log('[Trace] Content script skipped: empty or minimal page');
+      return;
+    }
+
+    // 1. Meta Description
+    const metaDesc = getMetaDescription();
+
+    // 2. Readability 正文提取
+    let summary = '';
+    let keywords = [];
+    let pageType = 'article';
+
+    if (isSearchEnginePage(url)) {
+      pageType = 'search';
+      const searchKeyword = extractSearchKeyword(url);
+      summary = searchKeyword ? `搜索: ${searchKeyword}` : '搜索引擎结果页';
+      keywords = searchKeyword ? [searchKeyword] : [];
+    }
+    else if (isVideoPage()) {
+      pageType = 'video';
+      summary = title ? `视频: ${title}` : '视频页面';
+    }
+    else if (isImageGallery()) {
+      pageType = 'gallery';
+      summary = title ? `图集: ${title}` : '图片页面';
+    }
+    else {
+      // 普通文章页：用 Readability 提取
+      try {
+        const readability = new Readability(document.cloneNode(true), { spec: url });
+        const article = readability.parse();
+
+        if (article && article.textContent && article.textContent.length > 50) {
+          // 优先使用 meta description 作为摘要（更精炼）
+          if (metaDesc && metaDesc.length >= 10 && metaDesc.length <= 300) {
+            summary = metaDesc;
+          } else {
+            summary = article.excerpt || article.textContent.substring(0, 200).trim();
+          }
+
+          // 提取关键词
+          if (typeof KeywordExtractor !== 'undefined') {
+            keywords = KeywordExtractor.extractKeywords(article.textContent, 5);
+          }
+        } else {
+          // Readability 失败，fallback 到 meta description
+          summary = metaDesc || getHeadingText() || title || '动态内容页面';
+        }
+      } catch (err) {
+        console.log('[Trace] Readability error:', err);
+        summary = metaDesc || getHeadingText() || title || '内容提取失败';
+      }
+    }
+
+    // 确保摘要不为空
+    if (!summary || summary.length < 5) {
+      summary = title || '未命名页面';
+    }
+
+    // 截断过长摘要
+    if (summary.length > 300) {
+      summary = summary.substring(0, 300) + '...';
+    }
+
+    const payload = {
+      domain,
+      url,
+      title: title.substring(0, 200),
+      summary,
+      keywords: keywords.slice(0, 5),
+      pageType
+    };
+
+    console.log('[Trace] Content analyzed:', payload.domain, '|', payload.summary.slice(0, 40));
+
+    // 发送给 Service Worker
+    try {
+      await chrome.runtime.sendMessage({
+        type: 'pageContent',
+        data: payload
+      });
+    } catch (err) {
+      // Service Worker 可能未激活，静默失败
+      console.log('[Trace] Send message failed (SW may be inactive):', err);
+    }
+  }
+
+  // ==================== 执行 ====================
+
+  // 页面完全加载后分析
+  if (document.readyState === 'complete') {
+    analyzePage();
+  } else {
+    window.addEventListener('load', analyzePage);
+  }
+
+  // SPA 页面：监听 URL 变化（History API）
+  let lastUrl = location.href;
+  const observer = new MutationObserver(() => {
+    if (location.href !== lastUrl) {
+      lastUrl = location.href;
+      // 延迟执行，等待新页面渲染
+      setTimeout(analyzePage, 2000);
+    }
+  });
+  observer.observe(document, { subtree: true, childList: true });
+
+})();

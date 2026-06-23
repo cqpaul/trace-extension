@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trace Dashboard - 浏览时光洞察</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script src="../lib/chart.js"></script>
+</head>
+<body>
+  <div class="dashboard-layout">
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <span class="brand-icon">◉</span>
+        <span class="brand-text">Trace Dashboard</span>
+      </div>
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-view="day">
+          <span class="nav-icon">📅</span>
+          <span>日视图</span>
+        </button>
+        <button class="nav-item" data-view="week">
+          <span class="nav-icon">📊</span>
+          <span>周视图</span>
+        </button>
+        <button class="nav-item" data-view="domain">
+          <span class="nav-icon">🌐</span>
+          <span>域名详情</span>
+        </button>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="btn-export" class="btn-text">导出数据</button>
+        <button id="btn-clear" class="btn-text danger">清除数据</button>
+      </div>
+    </aside>
+
+    <!-- 主内容 -->
+    <main class="main-content">
+      <!-- 日视图 -->
+      <section id="view-day" class="view-section active">
+        <header class="view-header">
+          <h2>日视图</h2>
+          <div class="date-selector" style="position:relative">
+            <div class="custom-date-trigger" id="day-date-trigger">
+              <span class="date-text" id="day-date-text">今日</span>
+              <span class="date-icon">📅</span>
+            </div>
+            <div class="calendar-popup hidden" id="day-calendar-popup">
+              <div class="cal-header">
+                <button class="cal-nav" id="day-cal-prev">‹</button>
+                <span class="cal-title" id="day-cal-title"></span>
+                <button class="cal-nav" id="day-cal-next">›</button>
+              </div>
+              <div class="cal-weekdays">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="cal-days" id="day-cal-days"></div>
+            </div>
+          </div>
+        </header>
+        <div class="stats-cards">
+          <div class="stat-card">
+            <span id="day-total" class="stat-value">0h 0m</span>
+            <span class="stat-label">当日总时长</span>
+          </div>
+          <div class="stat-card">
+            <span id="day-domains" class="stat-value">0</span>
+            <span class="stat-label">访问网站</span>
+          </div>
+          <div class="stat-card">
+            <span id="day-pages" class="stat-value">0</span>
+            <span class="stat-label">浏览页面</span>
+          </div>
+          <div class="stat-card">
+            <span id="day-top-cat" class="stat-value">-</span>
+            <span class="stat-label">主要分类</span>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>24小时活跃分布</h3>
+          <div class="chart-wrap">
+            <canvas id="day-chart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>域名排行</h3>
+          <div id="day-domain-list" class="domain-table">
+            <!-- 动态生成 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 周视图 -->
+      <section id="view-week" class="view-section">
+        <header class="view-header">
+          <h2>周视图</h2>
+          <div class="date-selector" style="position:relative">
+            <span class="date-label">选择一周</span>
+            <div class="custom-date-trigger" id="week-date-trigger">
+              <span class="date-text" id="week-date-text">最近7天</span>
+              <span class="date-icon">📅</span>
+            </div>
+            <div class="calendar-popup hidden" id="week-calendar-popup">
+              <div class="cal-header">
+                <button class="cal-nav" id="week-cal-prev">‹</button>
+                <span class="cal-title" id="week-cal-title"></span>
+                <button class="cal-nav" id="week-cal-next">›</button>
+              </div>
+              <div class="cal-weekdays">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="cal-days" id="week-cal-days"></div>
+              <div class="cal-week-hint" id="week-cal-hint"></div>
+            </div>
+          </div>
+        </header>
+        <div class="chart-card">
+          <h3>周趋势对比</h3>
+          <div class="chart-wrap">
+            <canvas id="week-chart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h3>分类时长汇总</h3>
+          <div class="chart-wrap">
+            <canvas id="week-pie-chart"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- 域名详情 -->
+      <section id="view-domain" class="view-section">
+        <header class="view-header">
+          <h2>域名详情</h2>
+          <div class="search-box" style="position:relative">
+            <input id="domain-input" type="text" placeholder="搜索域名..." autocomplete="off">
+            <button id="domain-search" class="btn-primary">查询</button>
+            <ul id="domain-suggest" class="suggest-list hidden"></ul>
+          </div>
+        </header>
+
+        <!-- 上部：当日域名列表 -->
+        <div class="chart-card">
+          <h3>📋 今日访问域名</h3>
+          <div id="domain-list-table" class="domain-table">
+            <span class="empty-tip">加载中...</span>
+          </div>
+        </div>
+
+        <!-- 下部：选中域名详情 -->
+        <div id="domain-detail-area" class="hidden">
+          <div class="detail-divider">
+            <span>▼ 详情分析</span>
+          </div>
+          <div class="stats-cards">
+            <div class="stat-card">
+              <span id="domain-total" class="stat-value">0h 0m</span>
+              <span class="stat-label">累计时长</span>
+            </div>
+            <div class="stat-card">
+              <span id="domain-visits" class="stat-value">0</span>
+              <span class="stat-label">访问次数</span>
+            </div>
+            <div class="stat-card">
+              <span id="domain-avg" class="stat-value">0m</span>
+              <span class="stat-label">平均停留</span>
+            </div>
+          </div>
+          <div class="chart-card">
+            <h3>近30天趋势</h3>
+            <div class="chart-wrap">
+              <canvas id="domain-chart"></canvas>
+            </div>
+          </div>
+          <div class="chart-card">
+            <h3>内容摘要时间线</h3>
+            <div id="domain-timeline" class="timeline-list">
+              <!-- 动态生成 -->
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- 确认弹窗 -->
+  <div id="confirm-modal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3 id="confirm-title">确认操作</h3>
+      <p id="confirm-message">确定要执行此操作吗？</p>
+      <div class="modal-actions">
+        <button id="confirm-cancel" class="btn-secondary">取消</button>
+        <button id="confirm-ok" class="btn-primary">确认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="dashboard.js"></script>
+</body>
+</html>
