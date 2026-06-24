@@ -32,6 +32,10 @@
           <span class="nav-icon">💡</span>
           <span>灵感碎片</span>
         </button>
+        <button class="nav-item" data-view="guide">
+          <span class="nav-icon">📖</span>
+          <span>使用指南</span>
+        </button>
       </nav>
       <div class="sidebar-footer">
         <button id="btn-export" class="btn-text">导出数据</button>
@@ -205,6 +209,7 @@
       <section id="view-snippets" class="view-section">
         <header class="view-header">
           <h2>灵感碎片</h2>
+          <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
         </header>
         <div class="snippet-filters">
           <div class="search-box" style="position:relative;flex:1">
@@ -231,6 +236,16 @@
         <div id="snippet-stats-bar" class="snippet-stats-bar"></div>
         <div id="snippet-list" class="snippet-list">
           <div class="empty-tip">暂无灵感碎片</div>
+        </div>
+      </section>
+
+      <!-- 使用指南 -->
+      <section id="view-guide" class="view-section">
+        <header class="view-header">
+          <h2>使用指南</h2>
+        </header>
+        <div id="guide-content" class="guide-content">
+          <!-- 动态生成 -->
         </div>
       </section>
 

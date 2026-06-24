@@ -110,6 +110,7 @@
       }
       loadSnippetsView();
     }
+    else if (view === 'guide') loadGuideView();
   }
 
   document.querySelectorAll('.nav-item').forEach(btn => {
@@ -716,7 +717,131 @@
     loadSnippetsView();
   });
 
+  document.getElementById('btn-export-snippets').addEventListener('click', exportSnippetsToCsv);
 
+  // ==================== 灵感碎片导出 CSV ====================
+  async function exportSnippetsToCsv() {
+    try {
+      const confirmed = await showConfirmDialog('导出灵感碎片', '确定要将当前筛选条件下的灵感碎片导出为 CSV 吗？');
+      if (!confirmed) return;
+
+      const { snippets } = await chrome.runtime.sendMessage({
+        type: 'getSnippets',
+        keyword: currentSnippetKeyword || undefined,
+        date: currentSnippetDate || undefined,
+        limit: 200
+      });
+
+      if (!snippets || snippets.length === 0) {
+        alert('当前没有灵感碎片可导出');
+        return;
+      }
+
+      const headers = ['时间', '来源域名', '页面标题', '内容', '关键词', '分类', '原文链接'];
+
+      function escapeCsvCell(str) {
+        const cell = String(str || '').replace(/"/g, '""');
+        if (cell.includes(',') || cell.includes('\n') || cell.includes('"')) {
+          return `"${cell}"`;
+        }
+        return cell;
+      }
+
+      const rows = snippets.map(s => {
+        const date = new Date(s.timestamp);
+        const timeStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}:${String(date.getSeconds()).padStart(2, '0')}`;
+        return [
+          timeStr,
+          s.domain,
+          s.title,
+          s.text,
+          (s.keywords || []).join('; '),
+          s.category || '其他',
+          s.url
+        ].map(escapeCsvCell).join(',');
+      });
+
+      const csvContent = '\ufeff' + [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const dateLabel = currentSnippetDate || 'all';
+      a.download = `trace-snippets-${dateLabel}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      alert('导出失败: ' + err.message);
+    }
+  }
+
+  // ==================== 使用指南 ====================
+  function loadGuideView() {
+    const container = document.getElementById('guide-content');
+    container.innerHTML = `
+      <div class="guide-section">
+        <h3>✨ 产品亮点</h3>
+        <div class="guide-cards">
+          <div class="guide-card">
+            <div class="guide-card-icon">🔍</div>
+            <div class="guide-card-title">无感记录</div>
+            <div class="guide-card-desc">自动追踪网页浏览时长，切换标签页即自动切分会话，无需手动打卡。AFK 智能检测，离开电脑自动暂停，数据真实可靠。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">📖</div>
+            <div class="guide-card-title">阅读深度雷达</div>
+            <div class="guide-card-desc">独家追踪滚动深度、注意力纯度、深度阅读次数，量化你的真实阅读投入。在域名详情页查看任意网站的历史阅读质量趋势。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">💡</div>
+            <div class="guide-card-title">灵感捕手</div>
+            <div class="guide-card-desc">选中文字并复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词，构建你的个人知识库。支持按日期/关键词筛选和 CSV 导出。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">🛡️</div>
+            <div class="guide-card-title">隐私优先</div>
+            <div class="guide-card-desc">所有数据本地存储（IndexedDB），不上传任何服务器。自动排除银行、支付、支付宝、微信支付等敏感页面，数据完全自主可控。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-section">
+        <h3>📂 模块使用说明</h3>
+        <div class="guide-list">
+          <div class="guide-item">
+            <div class="guide-item-title">📅 日视图</div>
+            <div class="guide-item-desc">选择任意日期，查看当日总时长、访问网站数、浏览页面数，以及 24 小时分类堆叠柱状图和域名排行。点击日历图标可切换日期。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">📊 周视图</div>
+            <div class="guide-item-desc">查看最近 7 天的趋势对比和分类时长汇总饼图。点击柱状图可直接下钻到对应单日，快速回顾某一天的详细数据。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🌐 域名详情</div>
+            <div class="guide-item-desc">搜索或点击任意域名，查看近 30 天访问趋势、阅读质量指标（平均阅读深度 / 注意力纯度 / 深度阅读次数），以及内容摘要时间线。双击分类标签可自定义分类。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">💡 灵感碎片</div>
+            <div class="guide-item-desc">按关键词或日期筛选已保存的灵感碎片，支持复制内容、打开原页面、删除管理。点击"导出 CSV"可将当前筛选结果导出为表格文件，方便二次使用。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-section">
+        <h3>⚙️ 快速设置</h3>
+        <div class="guide-list">
+          <div class="guide-item">
+            <div class="guide-item-title">🔌 数据采集开关</div>
+            <div class="guide-item-desc">在 Popup 设置面板中，可独立控制四项功能：总追踪开关、Badge 时长显示、阅读深度采集、灵感捕手。随时按需开启或关闭。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">📤 数据导出与清除</div>
+            <div class="guide-item-desc">侧边栏提供"导出数据"（JSON 全量备份）和"清除数据"功能。灵感碎片视图还支持导出 CSV 格式，便于在 Excel / Notion 等工具中二次处理。</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
 
   // ==================== 确认弹窗 ====================
   function showConfirmDialog(title, message) {
