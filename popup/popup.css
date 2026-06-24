@@ -133,6 +133,20 @@ body {
   opacity: 0.5;
 }
 
+/* ==================== 新增概览指标 ==================== */
+.extra-metrics {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 11px;
+  color: rgba(148, 163, 184, 0.7);
+  margin-bottom: 14px;
+  padding: 8px 12px;
+  background: rgba(30, 41, 59, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+}
+
 /* ==================== 通用区块 ==================== */
 .section {
   margin-bottom: 16px;

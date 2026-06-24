@@ -5,7 +5,7 @@
 
 // ==================== 常量配置 ====================
 const DB_NAME = 'traceDB';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const MIN_RECORD_DURATION = 5000;      // 最小记录单元：5秒
 const AFK_THRESHOLD_SECONDS = 180;     // AFK阈值：3分钟
 const AFK_CHECK_INTERVAL_MINUTES = 1;  // AFK检测间隔：1分钟
@@ -29,6 +29,12 @@ function initDB() {
       }
       if (!db.objectStoreNames.contains('settings')) {
         db.createObjectStore('settings', { keyPath: 'key' });
+      }
+      if (!db.objectStoreNames.contains('snippets')) {
+        const snippetStore = db.createObjectStore('snippets', { keyPath: 'id', autoIncrement: true });
+        snippetStore.createIndex('date', 'date', { unique: false });
+        snippetStore.createIndex('domain', 'domain', { unique: false });
+        snippetStore.createIndex('timestamp', 'timestamp', { unique: false });
       }
     };
   });
@@ -163,6 +169,13 @@ async function endCurrentSession(reason) {
   const duration = endTime - currentSession.startTime;
 
   if (duration >= MIN_RECORD_DURATION) {
+    const readingFields = {
+      scrollDepth: currentSession.scrollDepth ?? 0,
+      maxScrollDepth: currentSession.maxScrollDepth ?? 0,
+      visibleDuration: currentSession.visibleDuration ?? 0,
+      contentLength: currentSession.contentLength ?? 0
+    };
+
     if (currentSession.id != null) {
       // 读取 session 最新 category（enrichSession / 用户修改可能已更新）
       const db = await initDB();
@@ -175,10 +188,10 @@ async function endCurrentSession(reason) {
       });
       const category = latestSession?.category || currentSession.category;
 
-      await updateSession(currentSession.id, { endTime, duration, category });
-      await updateDailyStats({ ...currentSession, endTime, duration, category });
+      await updateSession(currentSession.id, { endTime, duration, category, ...readingFields });
+      await updateDailyStats({ ...currentSession, endTime, duration, category, ...readingFields });
     } else {
-      const session = { ...currentSession, endTime, duration };
+      const session = { ...currentSession, endTime, duration, ...readingFields };
       await saveSession(session);
       await updateDailyStats(session);
     }
@@ -275,6 +288,17 @@ async function deleteSession(id) {
     const store = tx.objectStore('sessions');
     const req = store.delete(id);
     req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveSnippet(snippet) {
+  const db = await initDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('snippets', 'readwrite');
+    const store = tx.objectStore('snippets');
+    const req = store.add(snippet);
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
 }
@@ -518,6 +542,42 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return;
       }
 
+      // ---- Content Script 回调：阅读深度指标 ----
+      if (request.type === 'readingMetrics') {
+        const { scrollDepth, maxScrollDepth, visibleDuration, contentLength } = request.data;
+        const { currentSession } = await chrome.storage.session.get('currentSession');
+        if (currentSession) {
+          currentSession.scrollDepth = scrollDepth ?? 0;
+          currentSession.maxScrollDepth = maxScrollDepth ?? 0;
+          currentSession.visibleDuration = visibleDuration ?? 0;
+          currentSession.contentLength = contentLength ?? 0;
+          await chrome.storage.session.set({ currentSession });
+        }
+        sendResponse({ success: true });
+        return;
+      }
+
+      // ---- Content Script 回调：灵感碎片复制 ----
+      if (request.type === 'snippetCopied') {
+        const { text, domain, url, title, keywords } = request.data;
+        console.log('[Trace] Snippet received:', domain, text.slice(0, 40));
+        const now = Date.now();
+        const snippet = {
+          date: getDateString(now),
+          text,
+          domain,
+          url,
+          title: (title || '').substring(0, 200),
+          keywords: (keywords || []).slice(0, 5),
+          category: classify(domain, keywords) || '其他',
+          timestamp: now
+        };
+        const id = await saveSnippet(snippet);
+        console.log('[Trace] Snippet saved, id:', id);
+        sendResponse({ success: true });
+        return;
+      }
+
       // ---- 更新域名分类 ----
       if (request.type === 'updateDomainCategory') {
         const { domain, category } = request.data;
@@ -599,6 +659,98 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         req.onerror = () => sendResponse({ stats: null, error: req.error?.message });
       }
 
+      // ---- 获取今日阅读深度汇总 ----
+      else if (request.type === 'getReadingSummary') {
+        const today = getDateString(Date.now());
+        const tx = db.transaction('sessions', 'readonly');
+        const index = tx.objectStore('sessions').index('date');
+        const req = index.getAll(today);
+        req.onsuccess = () => {
+          const sessions = req.result || [];
+          const validSessions = sessions.filter(s => s.duration > 0 && (s.maxScrollDepth > 0 || s.visibleDuration > 0));
+          if (validSessions.length === 0) {
+            sendResponse({ avgScrollDepth: 0, avgPurity: 0, deepReadCount: 0 });
+            return;
+          }
+          const totalDepth = validSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0);
+          const totalPurity = validSessions.reduce((sum, s) => sum + ((s.visibleDuration || 0) / s.duration), 0);
+          const deepReadCount = validSessions.filter(s => (s.maxScrollDepth || 0) >= 80).length;
+          sendResponse({
+            avgScrollDepth: Math.round(totalDepth / validSessions.length),
+            avgPurity: Math.round((totalPurity / validSessions.length) * 100),
+            deepReadCount
+          });
+        };
+        req.onerror = () => sendResponse({ avgScrollDepth: 0, avgPurity: 0, deepReadCount: 0, error: req.error?.message });
+      }
+
+      // ---- 获取灵感碎片列表 ----
+      else if (request.type === 'getSnippets') {
+        const { date, keyword, category, limit = 200 } = request;
+        const snippets = await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readonly');
+          const store = tx.objectStore('snippets');
+          let req;
+          if (date) {
+            const index = store.index('date');
+            req = index.getAll(date);
+          } else {
+            req = store.getAll();
+          }
+          req.onsuccess = () => {
+            let result = req.result || [];
+            if (keyword) {
+              const kw = keyword.toLowerCase();
+              result = result.filter(s => (s.text || '').toLowerCase().includes(kw));
+            }
+            if (category) {
+              result = result.filter(s => s.category === category);
+            }
+            result.sort((a, b) => b.timestamp - a.timestamp);
+            if (limit) result = result.slice(0, limit);
+            resolve(result);
+          };
+          req.onerror = () => reject(req.error);
+        });
+        sendResponse({ snippets });
+      }
+
+      // ---- 删除灵感碎片 ----
+      else if (request.type === 'deleteSnippet') {
+        const { id } = request;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readwrite');
+          tx.objectStore('snippets').delete(id);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        sendResponse({ success: true });
+      }
+
+      // ---- 获取灵感碎片统计 ----
+      else if (request.type === 'getSnippetStats') {
+        const today = getDateString(Date.now());
+        const snippets = await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readonly');
+          const store = tx.objectStore('snippets');
+          const req = store.getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        const todayCount = snippets.filter(s => s.date === today).length;
+        const keywordMap = {};
+        snippets.forEach(s => {
+          (s.keywords || []).forEach(k => {
+            keywordMap[k] = (keywordMap[k] || 0) + 1;
+          });
+        });
+        const topKeywords = Object.entries(keywordMap)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([k]) => k);
+        sendResponse({ totalCount: snippets.length, todayCount, topKeywords });
+      }
+
       // ---- 导出所有数据 ----
       else if (request.type === 'exportAllData') {
         const sessions = await new Promise((resolve, reject) => {
@@ -613,15 +765,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
         });
-        sendResponse({ data: { sessions, dailyStats: stats } });
+        const snippets = await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readonly');
+          const req = tx.objectStore('snippets').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        sendResponse({ data: { sessions, dailyStats: stats, snippets } });
       }
 
       // ---- 清除所有数据 ----
       else if (request.type === 'clearAllData') {
         await new Promise((resolve, reject) => {
-          const tx = db.transaction(['sessions', 'dailyStats'], 'readwrite');
+          const tx = db.transaction(['sessions', 'dailyStats', 'snippets'], 'readwrite');
           tx.objectStore('sessions').clear();
           tx.objectStore('dailyStats').clear();
+          tx.objectStore('snippets').clear();
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
@@ -633,26 +792,32 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       // ---- 获取设置 ----
       else if (request.type === 'getSetting') {
         const { key } = request;
-        const tx = db.transaction('settings', 'readonly');
-        const store = tx.objectStore('settings');
-        const req = store.get(key);
-        req.onsuccess = () => sendResponse({ value: req.result ? req.result.value : undefined });
-        req.onerror = () => sendResponse({ error: req.error?.message });
+        const value = await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readonly');
+          const store = tx.objectStore('settings');
+          const req = store.get(key);
+          req.onsuccess = () => resolve(req.result ? req.result.value : undefined);
+          req.onerror = () => reject(req.error);
+        });
+        sendResponse({ value });
       }
 
       // ---- 设置项 ----
       else if (request.type === 'setSetting') {
         const { key, value } = request;
-        const tx = db.transaction('settings', 'readwrite');
-        tx.objectStore('settings').put({ key, value });
-        tx.oncomplete = async () => {
-          // 同步关键设置到 chrome.storage.local，供 Service Worker 快速读取
-          if (key === 'trackingEnabled' || key === 'showBadge') {
-            await chrome.storage.local.set({ [key]: value });
-          }
-          sendResponse({ success: true });
-        };
-        tx.onerror = () => sendResponse({ error: tx.error?.message });
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readwrite');
+          tx.objectStore('settings').put({ key, value });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        if (['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth'].includes(key)) {
+          await chrome.storage.local.set({ [key]: value });
+        }
+        if (key === 'showBadge') {
+          await updateBadge();
+        }
+        sendResponse({ success: true });
       }
 
       else {
@@ -692,7 +857,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     'minRecordDuration': 5,       // 秒
     'dataRetentionDays': 90,
     'showBadge': true,
-    'sensitiveDomainsEnabled': true
+    'sensitiveDomainsEnabled': true,
+    'captureReadingDepth': true,
+    'captureSnippets': false
   };
 
   const db = await initDB();
@@ -712,7 +879,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 
   // 同步关键设置到 chrome.storage.local
-  const quickSettings = ['trackingEnabled', 'showBadge'];
+  const quickSettings = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth'];
   const settingsToSync = {};
   for (const key of quickSettings) {
     const result = await new Promise(resolve => {

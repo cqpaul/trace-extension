@@ -28,6 +28,10 @@
           <span class="nav-icon">🌐</span>
           <span>域名详情</span>
         </button>
+        <button class="nav-item" data-view="snippets">
+          <span class="nav-icon">💡</span>
+          <span>灵感碎片</span>
+        </button>
       </nav>
       <div class="sidebar-footer">
         <button id="btn-export" class="btn-text">导出数据</button>
@@ -156,15 +160,30 @@
           <div class="stats-cards">
             <div class="stat-card">
               <span id="domain-total" class="stat-value">0h 0m</span>
-              <span class="stat-label">累计时长</span>
+              <span class="stat-label" data-tooltip="该域名所有访问记录的停留时长总和">累计时长 <span class="tooltip-icon">!</span></span>
             </div>
             <div class="stat-card">
               <span id="domain-visits" class="stat-value">0</span>
-              <span class="stat-label">访问次数</span>
+              <span class="stat-label" data-tooltip="该域名的总访问次数（页面会话数）">访问次数 <span class="tooltip-icon">!</span></span>
             </div>
             <div class="stat-card">
               <span id="domain-avg" class="stat-value">0m</span>
-              <span class="stat-label">平均停留</span>
+              <span class="stat-label" data-tooltip="累计时长 ÷ 访问次数">平均停留 <span class="tooltip-icon">!</span></span>
+            </div>
+          </div>
+          <!-- 阅读质量统计 -->
+          <div class="stats-cards reading-quality-cards">
+            <div class="stat-card">
+              <span id="domain-avg-depth" class="stat-value">-</span>
+              <span class="stat-label" data-tooltip="有阅读深度数据的会话中，页面最大滚动深度的平均值">平均阅读深度 <span class="tooltip-icon">!</span></span>
+            </div>
+            <div class="stat-card">
+              <span id="domain-avg-purity" class="stat-value">-</span>
+              <span class="stat-label" data-tooltip="页面实际可见时长占总停留时长的比例平均值">注意力纯度 <span class="tooltip-icon">!</span></span>
+            </div>
+            <div class="stat-card">
+              <span id="domain-deep-count" class="stat-value">0</span>
+              <span class="stat-label" data-tooltip="最大滚动深度达到 80% 以上的会话次数">深度阅读次数 <span class="tooltip-icon">!</span></span>
             </div>
           </div>
           <div class="chart-card">
@@ -179,6 +198,39 @@
               <!-- 动态生成 -->
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- 灵感碎片视图 -->
+      <section id="view-snippets" class="view-section">
+        <header class="view-header">
+          <h2>灵感碎片</h2>
+        </header>
+        <div class="snippet-filters">
+          <div class="search-box" style="position:relative;flex:1">
+            <input id="snippet-keyword-input" type="text" placeholder="搜索碎片内容..." autocomplete="off">
+          </div>
+          <div class="date-selector" style="position:relative">
+            <div class="custom-date-trigger" id="snippet-date-trigger">
+              <span class="date-text" id="snippet-date-text">今日</span>
+              <span class="date-icon">📅</span>
+            </div>
+            <div class="calendar-popup hidden" id="snippet-calendar-popup">
+              <div class="cal-header">
+                <button class="cal-nav" id="snippet-cal-prev">‹</button>
+                <span class="cal-title" id="snippet-cal-title"></span>
+                <button class="cal-nav" id="snippet-cal-next">›</button>
+              </div>
+              <div class="cal-weekdays">
+                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              </div>
+              <div class="cal-days" id="snippet-cal-days"></div>
+            </div>
+          </div>
+        </div>
+        <div id="snippet-stats-bar" class="snippet-stats-bar"></div>
+        <div id="snippet-list" class="snippet-list">
+          <div class="empty-tip">暂无灵感碎片</div>
         </div>
       </section>
 

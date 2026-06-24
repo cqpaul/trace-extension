@@ -38,6 +38,13 @@
         </div>
       </section>
 
+      <!-- 新增概览指标 -->
+      <section id="extra-metrics" class="extra-metrics hidden">
+        <span id="metric-reading">📖 平均阅读深度: -</span>
+        <span class="dot-separator">·</span>
+        <span id="metric-snippets">💡 灵感碎片: -</span>
+      </section>
+
       <!-- 分类分布 -->
       <section class="section">
         <h3 class="section-title">🥧 时间分布</h3>
@@ -97,11 +104,12 @@
           <input type="checkbox" id="setting-badge" checked>
         </label>
         <label class="setting-item">
-          <span>计时粒度</span>
-          <select id="setting-granularity">
-            <option value="domain">按域名聚合</option>
-            <option value="url">按完整 URL</option>
-          </select>
+          <span>采集阅读深度数据</span>
+          <input type="checkbox" id="setting-reading-depth" checked>
+        </label>
+        <label class="setting-item">
+          <span>启用灵感捕手</span>
+          <input type="checkbox" id="setting-snippets">
         </label>
         <div class="setting-actions">
           <button id="btn-export" class="btn-secondary">导出数据 (JSON)</button>

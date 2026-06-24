@@ -465,6 +465,49 @@ body {
 .stat-label {
   font-size: 12px;
   color: rgba(148, 163, 184, 0.7);
+  position: relative;
+  cursor: help;
+}
+
+.stat-label .tooltip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: rgba(59, 130, 246, 0.2);
+  color: #60a5fa;
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 4px;
+  cursor: help;
+}
+
+.stat-label[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.95);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+  z-index: 100;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0.2s;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.stat-label[data-tooltip]:hover::after {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* ==================== 图表卡片 ==================== */
@@ -533,6 +576,7 @@ body {
 .table-cell-duration {
   color: rgba(255, 255, 255, 0.7);
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .table-cell-cat {
@@ -594,6 +638,162 @@ body {
 #domain-timeline {
   max-height: 400px;
   overflow-y: auto;
+}
+
+/* 阅读质量统计卡片 */
+.reading-quality-cards {
+  margin-top: 12px;
+}
+
+.reading-quality-cards .stat-value {
+  font-size: 20px;
+}
+
+/* 深度条（Timeline 中） */
+.depth-bar {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.depth-track {
+  flex: 1;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.depth-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.4s ease-out;
+}
+
+.depth-fill.depth-high {
+  background: #22c55e;
+}
+
+.depth-fill.depth-medium {
+  background: #eab308;
+}
+
+.depth-fill.depth-low {
+  background: #ef4444;
+}
+
+.depth-label {
+  color: rgba(148, 163, 184, 0.7);
+  white-space: nowrap;
+  min-width: 36px;
+  text-align: right;
+}
+
+/* ==================== 灵感碎片视图 ==================== */
+.snippet-filters {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 16px;
+  align-items: center;
+}
+
+
+
+.snippet-stats-bar {
+  font-size: 12px;
+  color: rgba(148, 163, 184, 0.7);
+  margin-bottom: 16px;
+  padding: 0 4px;
+}
+
+.snippet-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.snippet-card {
+  background: rgba(30, 41, 59, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 14px;
+  padding: 16px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.snippet-card:hover {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.snippet-text {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.6;
+  margin-bottom: 10px;
+  word-break: break-word;
+}
+
+.snippet-text::before {
+  content: '💬';
+  margin-right: 8px;
+}
+
+.snippet-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: rgba(148, 163, 184, 0.7);
+  margin-bottom: 10px;
+}
+
+.snippet-source {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.snippet-keywords {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.snippet-keywords span {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+}
+
+.snippet-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.snippet-actions button {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: rgba(148, 163, 184, 0.8);
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.snippet-actions button:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.snippet-actions .btn-delete:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #f87171;
 }
 
 /* 详情分割线 */

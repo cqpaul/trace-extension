@@ -102,6 +102,14 @@
     if (view === 'day') loadDayView(formatDate(currentDate));
     else if (view === 'week') loadWeekView(formatDate(weekEndDate));
     else if (view === 'domain') loadDomainList();
+    else if (view === 'snippets') {
+      if (snippetCalendar) {
+        snippetCalendar.selectedDate = currentSnippetDate;
+        const todayStr = formatDate(new Date());
+        snippetCalendar.setDisplayText(currentSnippetDate === todayStr ? '今日' : currentSnippetDate);
+      }
+      loadSnippetsView();
+    }
   }
 
   document.querySelectorAll('.nav-item').forEach(btn => {
@@ -189,7 +197,11 @@
     }
     container.innerHTML = `
       <div class="table-row table-header">
-        <span>排名</span><span>域名</span><span>时长</span><span>占比</span><span>分类</span>
+        <span class="table-cell-rank">排名</span>
+        <span class="table-cell-domain">域名</span>
+        <span class="table-cell-duration">时长</span>
+        <span class="table-cell-duration">占比</span>
+        <span class="table-cell-cat">分类</span>
       </div>
       ${topDomains.map((d, i) => {
         const color = getCategoryColor(d.category || '其他');
@@ -349,7 +361,11 @@
 
     container.innerHTML = `
       <div class="table-row table-header">
-        <span>排名</span><span>域名</span><span>停留时长</span><span>占比</span><span>分类</span>
+        <span class="table-cell-rank">排名</span>
+        <span class="table-cell-domain">域名</span>
+        <span class="table-cell-duration">停留时长</span>
+        <span class="table-cell-duration">占比</span>
+        <span class="table-cell-cat">分类</span>
       </div>
       ${stats.topDomains.map((d, i) => {
         const color = getCategoryColor(d.category || '其他');
@@ -462,6 +478,23 @@
     document.getElementById('domain-visits').textContent = filtered.length;
     document.getElementById('domain-avg').textContent = formatDuration(avgMs);
 
+    // 阅读质量统计
+    const depthSessions = filtered.filter(s => (s.maxScrollDepth || 0) > 0);
+    if (depthSessions.length > 0) {
+      const avgDepth = Math.round(depthSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0) / depthSessions.length);
+      const avgPurity = Math.round(
+        depthSessions.reduce((sum, s) => sum + ((s.visibleDuration || 0) / (s.duration || 1)), 0) / depthSessions.length * 100
+      );
+      const deepCount = depthSessions.filter(s => (s.maxScrollDepth || 0) >= 80).length;
+      document.getElementById('domain-avg-depth').textContent = avgDepth + '%';
+      document.getElementById('domain-avg-purity').textContent = avgPurity + '%';
+      document.getElementById('domain-deep-count').textContent = deepCount;
+    } else {
+      document.getElementById('domain-avg-depth').textContent = '-';
+      document.getElementById('domain-avg-purity').textContent = '-';
+      document.getElementById('domain-deep-count').textContent = '0';
+    }
+
     renderDomainChart(filtered);
     renderDomainTimeline(filtered.slice(0, 20));
   }
@@ -510,6 +543,16 @@
     container.innerHTML = sessions.map(s => {
       const date = new Date(s.startTime);
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      const maxDepth = s.maxScrollDepth || 0;
+      const depthClass = maxDepth >= 80 ? 'depth-high' : (maxDepth >= 30 ? 'depth-medium' : 'depth-low');
+      const depthHtml = maxDepth > 0 ? `
+        <div class="depth-bar">
+          <div class="depth-track">
+            <div class="depth-fill ${depthClass}" style="width:${maxDepth}%"></div>
+          </div>
+          <span class="depth-label">${maxDepth}%</span>
+        </div>
+      ` : '';
       return `
         <div class="timeline-item">
           <div class="timeline-time">${timeStr}</div>
@@ -517,6 +560,7 @@
             <div class="timeline-title">${s.title || s.domain}</div>
             <div class="timeline-summary">${s.summary || ''}</div>
             ${(s.keywords || []).length ? `<div class="timeline-keywords">${s.keywords.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
+            ${depthHtml}
           </div>
           <div style="white-space:nowrap;font-size:12px;color:rgba(148,163,184,0.6)">${formatDuration(s.duration || 0)}</div>
         </div>
@@ -578,6 +622,101 @@
       document.getElementById('domain-suggest').classList.add('hidden');
     }
   });
+
+  // ==================== 灵感碎片视图 ====================
+  let currentSnippetKeyword = '';
+  let currentSnippetDate = formatDate(new Date());
+
+  async function loadSnippetsView() {
+    try {
+      const { snippets } = await chrome.runtime.sendMessage({
+        type: 'getSnippets',
+        keyword: currentSnippetKeyword || undefined,
+        date: currentSnippetDate || undefined,
+        limit: 200
+      });
+      renderSnippets(snippets || []);
+    } catch (err) {
+      console.error('[Trace Dashboard] loadSnippetsView error:', err);
+      const container = document.getElementById('snippet-list');
+      container.innerHTML = '<div class="empty-tip">加载失败，请刷新重试</div>';
+    }
+  }
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  function renderSnippets(snippets) {
+    const container = document.getElementById('snippet-list');
+    const statsBar = document.getElementById('snippet-stats-bar');
+
+    if (!snippets.length) {
+      container.innerHTML = '<div class="empty-tip">暂无灵感碎片</div>';
+      statsBar.textContent = '';
+      return;
+    }
+
+    const keywordGroups = {};
+    snippets.forEach(s => {
+      (s.keywords || []).forEach(k => {
+        keywordGroups[k] = (keywordGroups[k] || 0) + 1;
+      });
+    });
+    const topKeyword = Object.entries(keywordGroups).sort((a, b) => b[1] - a[1])[0];
+    statsBar.textContent = `共 ${snippets.length} 条碎片${topKeyword ? ` · 最热主题: ${topKeyword[0]}` : ''}`;
+
+    container.innerHTML = snippets.map(s => {
+      const date = new Date(s.timestamp);
+      const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      const color = getCategoryColor(s.category || '其他');
+      return `
+        <div class="snippet-card" data-id="${s.id}" data-url="${(s.url || '').replace(/"/g, '&quot;')}">
+          <div class="snippet-text">${escapeHtml(s.text)}</div>
+          <div class="snippet-meta">
+            <span class="snippet-source">${escapeHtml(s.domain)} · ${escapeHtml(s.title || '')}</span>
+            <span>📅 ${timeStr}</span>
+            <span class="cat-tag" style="background:${color}22;color:${color}">${s.category || '其他'}</span>
+          </div>
+          ${(s.keywords || []).length ? `<div class="snippet-keywords">${s.keywords.map(k => `<span>${escapeHtml(k)}</span>`).join('')}</div>` : ''}
+          <div class="snippet-actions">
+            <button class="btn-copy">📋 复制</button>
+            <button class="btn-open">🔗 打开原页面</button>
+            <button class="btn-delete">🗑️ 删除</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  document.getElementById('snippet-list').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const card = btn.closest('.snippet-card');
+    if (!card) return;
+    const id = Number(card.dataset.id);
+
+    if (btn.classList.contains('btn-copy')) {
+      const text = (card.querySelector('.snippet-text').textContent || '').replace(/^💬\s*/, '');
+      navigator.clipboard.writeText(text).catch(() => {});
+    } else if (btn.classList.contains('btn-open')) {
+      const url = card.dataset.url;
+      if (url) window.open(url, '_blank');
+    } else if (btn.classList.contains('btn-delete')) {
+      if (!confirm('确定要删除这条灵感碎片吗？')) return;
+      await chrome.runtime.sendMessage({ type: 'deleteSnippet', id });
+      loadSnippetsView();
+    }
+  });
+
+  document.getElementById('snippet-keyword-input').addEventListener('input', (e) => {
+    currentSnippetKeyword = e.target.value.trim();
+    loadSnippetsView();
+  });
+
+
 
   // ==================== 确认弹窗 ====================
   function showConfirmDialog(title, message) {
@@ -809,6 +948,23 @@
       loadWeekView(dateStr);
     }
   });
+
+  // 灵感碎片日历
+  const snippetCalendar = new CalendarPicker({
+    triggerId: 'snippet-date-trigger',
+    popupId: 'snippet-calendar-popup',
+    prevId: 'snippet-cal-prev',
+    nextId: 'snippet-cal-next',
+    titleId: 'snippet-cal-title',
+    daysId: 'snippet-cal-days',
+    onSelect: (dateStr) => {
+      currentSnippetDate = dateStr;
+      snippetCalendar.setDisplayText(dateStr);
+      loadSnippetsView();
+    }
+  });
+  snippetCalendar.selectedDate = currentSnippetDate;
+  snippetCalendar.setDisplayText('今日');
 
   // ==================== 初始化 ====================
   loadDayView(formatDate(currentDate));

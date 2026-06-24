@@ -10,6 +10,27 @@
   if (window.__traceContentScriptInjected) return;
   window.__traceContentScriptInjected = true;
 
+  // ==================== 新增：阅读深度与灵感捕手状态 ====================
+  let traceMetrics = {
+    scrollDepth: 0,
+    maxScrollDepth: 0,
+    visibleStart: document.visibilityState === 'visible' ? Date.now() : null,
+    visibleDuration: 0,
+    contentLength: 0
+  };
+
+  let tracePageKeywords = [];
+
+  function resetTraceMetrics() {
+    traceMetrics = {
+      scrollDepth: 0,
+      maxScrollDepth: 0,
+      visibleStart: document.visibilityState === 'visible' ? Date.now() : null,
+      visibleDuration: 0,
+      contentLength: 0
+    };
+  }
+
   // ==================== 工具函数 ====================
 
   function getDomain(url) {
@@ -127,6 +148,8 @@
           if (typeof KeywordExtractor !== 'undefined') {
             keywords = KeywordExtractor.extractKeywords(article.textContent, 5);
           }
+          // 记录正文字数（用于阅读深度雷达）
+          traceMetrics.contentLength = article.textContent.length;
         } else {
           // Readability 失败，fallback 到 meta description
           summary = metaDesc || getHeadingText() || title || '动态内容页面';
@@ -147,12 +170,14 @@
       summary = summary.substring(0, 300) + '...';
     }
 
+    tracePageKeywords = keywords.slice(0, 5);
+
     const payload = {
       domain,
       url,
       title: title.substring(0, 200),
       summary,
-      keywords: keywords.slice(0, 5),
+      keywords: tracePageKeywords,
       pageType
     };
 
@@ -184,10 +209,95 @@
   const observer = new MutationObserver(() => {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
+      // 重置阅读深度指标
+      resetTraceMetrics();
       // 延迟执行，等待新页面渲染
       setTimeout(analyzePage, 2000);
     }
   });
   observer.observe(document, { subtree: true, childList: true });
+
+  // ==================== 新增：阅读深度采集器 ====================
+
+  function calculateScrollDepth() {
+    const docHeight = document.documentElement.scrollHeight - document.documentElement.clientHeight;
+    if (docHeight <= 0) return 0;
+    return Math.min(100, Math.max(0, Math.round((window.scrollY / docHeight) * 100)));
+  }
+
+  // 滚动监听（节流 500ms）
+  let scrollThrottle = null;
+  window.addEventListener('scroll', () => {
+    if (scrollThrottle) return;
+    scrollThrottle = setTimeout(() => {
+      scrollThrottle = null;
+      const depth = calculateScrollDepth();
+      traceMetrics.scrollDepth = depth;
+      traceMetrics.maxScrollDepth = Math.max(traceMetrics.maxScrollDepth, depth);
+    }, 500);
+  });
+
+  // 可见性监听
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      traceMetrics.visibleStart = Date.now();
+    } else if (traceMetrics.visibleStart) {
+      traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
+      traceMetrics.visibleStart = null;
+    }
+  });
+
+  // 页面卸载前回传阅读深度数据
+  window.addEventListener('beforeunload', () => {
+    if (traceMetrics.visibleStart) {
+      traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
+      traceMetrics.visibleStart = null;
+    }
+    try {
+      chrome.runtime.sendMessage({
+        type: 'readingMetrics',
+        data: {
+          scrollDepth: traceMetrics.scrollDepth,
+          maxScrollDepth: traceMetrics.maxScrollDepth,
+          visibleDuration: traceMetrics.visibleDuration,
+          contentLength: traceMetrics.contentLength
+        }
+      });
+    } catch (e) {
+      // Service Worker 可能未激活，静默失败
+    }
+  });
+
+  // ==================== 新增：灵感捕手 ====================
+
+  document.addEventListener('copy', async () => {
+    try {
+      const result = await chrome.storage.local.get(['captureSnippets']);
+      if (result.captureSnippets !== true) {
+        return;
+      }
+
+      const text = window.getSelection().toString().trim();
+      if (!text || text.length < 3) {
+        return;
+      }
+
+      const snippet = text.length > 200 ? text.substring(0, 200) + '...' : text;
+
+      await chrome.runtime.sendMessage({
+        type: 'snippetCopied',
+        data: {
+          text: snippet,
+          domain: getDomain(location.href),
+          url: location.href,
+          title: document.title,
+          keywords: tracePageKeywords || []
+        }
+      });
+      console.log('[Trace] Snippet captured:', snippet.slice(0, 40));
+    } catch (err) {
+      console.error('[Trace] Snippet capture error:', err);
+    }
+  });
 
 })();

@@ -48,7 +48,11 @@
     btnClear: document.getElementById('btn-clear'),
     settingTracking: document.getElementById('setting-tracking'),
     settingBadge: document.getElementById('setting-badge'),
-    settingGranularity: document.getElementById('setting-granularity')
+    extraMetrics: document.getElementById('extra-metrics'),
+    metricReading: document.getElementById('metric-reading'),
+    metricSnippets: document.getElementById('metric-snippets'),
+    settingReadingDepth: document.getElementById('setting-reading-depth'),
+    settingSnippets: document.getElementById('setting-snippets')
   };
 
   // ==================== 工具函数 ====================
@@ -202,6 +206,34 @@
       renderDonutChart(stats.categoryBreakdown, stats.totalDuration);
       renderTopDomains(stats.topDomains);
       renderHeatmap(stats.hourlyDistribution);
+
+      // 加载阅读深度和灵感碎片概览
+      try {
+        const [{ avgScrollDepth, avgPurity, deepReadCount }, { todayCount }] = await Promise.all([
+          chrome.runtime.sendMessage({ type: 'getReadingSummary' }),
+          chrome.runtime.sendMessage({ type: 'getSnippetStats' })
+        ]);
+        let hasMetrics = false;
+        if (avgScrollDepth > 0) {
+          els.metricReading.textContent = `📖 平均阅读深度: ${avgScrollDepth}%`;
+          hasMetrics = true;
+        } else {
+          els.metricReading.textContent = '';
+        }
+        if (todayCount > 0) {
+          els.metricSnippets.textContent = `💡 灵感碎片: ${todayCount} 条`;
+          hasMetrics = true;
+        } else {
+          els.metricSnippets.textContent = '';
+        }
+        if (hasMetrics) {
+          els.extraMetrics.classList.remove('hidden');
+        } else {
+          els.extraMetrics.classList.add('hidden');
+        }
+      } catch (e) {
+        els.extraMetrics.classList.add('hidden');
+      }
     } catch (err) {
       console.error('[Trace Popup] Load failed:', err);
       els.loading.textContent = '加载失败，请重试';
@@ -212,13 +244,15 @@
 
   async function loadSettings() {
     try {
-      const tracking = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'trackingEnabled' });
-      const badge = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'showBadge' });
-      const granularity = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'granularity' });
+      const { value: tracking } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'trackingEnabled' });
+      const { value: badge } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'showBadge' });
+      const { value: readingDepth } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureReadingDepth' });
+      const { value: snippets } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureSnippets' });
 
       els.settingTracking.checked = tracking !== false;
       els.settingBadge.checked = badge !== false;
-      els.settingGranularity.value = granularity || 'domain';
+      els.settingReadingDepth.checked = readingDepth !== false;
+      els.settingSnippets.checked = snippets === true;
     } catch (err) {
       console.error('[Trace Popup] Settings load failed:', err);
     }
@@ -244,6 +278,8 @@
   // ==================== 操作 ====================
 
   async function exportData() {
+    const confirmed = confirm('确定要导出所有浏览记录为 JSON 文件吗？');
+    if (!confirmed) return;
     try {
       const { data } = await chrome.runtime.sendMessage({ type: 'exportAllData' });
       if (!data) return;
@@ -286,7 +322,8 @@
 
   els.settingTracking.addEventListener('change', e => saveSetting('trackingEnabled', e.target.checked));
   els.settingBadge.addEventListener('change', e => saveSetting('showBadge', e.target.checked));
-  els.settingGranularity.addEventListener('change', e => saveSetting('granularity', e.target.value));
+  els.settingReadingDepth.addEventListener('change', e => saveSetting('captureReadingDepth', e.target.checked));
+  els.settingSnippets.addEventListener('change', e => saveSetting('captureSnippets', e.target.checked));
 
   // ==================== 初始化 ====================
   loadTodayData();
