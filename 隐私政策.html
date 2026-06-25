@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Trace（迹溯）隐私政策</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+      background: #f8fafc;
+      color: #334155;
+      line-height: 1.8;
+      padding: 40px 20px;
+    }
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      background: #fff;
+      border-radius: 16px;
+      padding: 48px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    }
+    h1 {
+      font-size: 24px;
+      color: #0f172a;
+      margin-bottom: 8px;
+    }
+    .effective-date {
+      font-size: 13px;
+      color: #94a3b8;
+      margin-bottom: 32px;
+    }
+    h2 {
+      font-size: 17px;
+      color: #1e293b;
+      margin-top: 28px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    p, ul {
+      font-size: 14px;
+      color: #475569;
+      margin-bottom: 12px;
+    }
+    ul {
+      padding-left: 20px;
+    }
+    li {
+      margin-bottom: 6px;
+    }
+    .highlight {
+      background: #eff6ff;
+      border-left: 3px solid #3b82f6;
+      padding: 12px 16px;
+      border-radius: 0 8px 8px 0;
+      margin: 16px 0;
+    }
+    .highlight p {
+      margin: 0;
+      color: #1e40af;
+    }
+    .footer {
+      margin-top: 40px;
+      padding-top: 20px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 13px;
+      color: #94a3b8;
+    }
+    a {
+      color: #3b82f6;
+      text-decoration: none;
+    }
+    a:hover {
+      text-decoration: underline;
+    }
+    @media (max-width: 600px) {
+      .container { padding: 28px; }
+      h1 { font-size: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Trace（迹溯）隐私政策</h1>
+    <p class="effective-date">生效日期：2026年6月25日</p>
+
+    <h2>1. 数据收集说明</h2>
+    <p>Trace（迹溯）是一款浏览器扩展，用于帮助用户追踪网页浏览时长与阅读行为，生成个人时间洞察报告。</p>
+    <p>本扩展可能访问的数据包括：</p>
+    <ul>
+      <li>用户访问的网页域名与页面标题</li>
+      <li>在各页面的停留时长</li>
+      <li>页面滚动深度与可见性状态（用于阅读质量分析）</li>
+      <li>用户主动复制保存的文本片段（灵感碎片）</li>
+      <li>页面内容摘要与关键词（用于智能分类）</li>
+    </ul>
+
+    <div class="highlight">
+      <p><strong>核心承诺：</strong>所有数据仅存储在用户本地设备中，使用浏览器的 IndexedDB 技术保存。数据不会上传至任何远程服务器，开发者也无法访问用户数据。</p>
+    </div>
+
+    <h2>2. 数据存储方式</h2>
+    <p>Trace 采用<strong>纯本地存储</strong>架构：</p>
+    <ul>
+      <li>所有浏览记录、统计数据、灵感碎片均保存在用户浏览器的 IndexedDB 中</li>
+      <li>不涉及任何云端同步、远程服务器通信或第三方数据接口</li>
+      <li>用户可随时导出或清除全部数据</li>
+    </ul>
+
+    <h2>3. 敏感网站排除</h2>
+    <p>本扩展已内置敏感网站屏蔽机制，自动排除以下类型网站的追踪：</p>
+    <ul>
+      <li>银行及金融机构网站（工商银行、建设银行、招商银行等）</li>
+      <li>支付平台（支付宝、微信支付、银联等）</li>
+      <li>电商平台支付页面（淘宝/天猫支付、京东支付等）</li>
+    </ul>
+
+    <h2>4. 用户权利</h2>
+    <p>用户拥有以下完全的数据自主权：</p>
+    <ul>
+      <li><strong>开关控制</strong>：在设置面板中可独立关闭总追踪、Badge 显示、阅读深度采集、灵感捕手</li>
+      <li><strong>数据导出</strong>：一键导出所有浏览记录为 JSON 格式，灵感碎片可导出为 CSV 格式</li>
+      <li><strong>数据清除</strong>：一键清空所有本地存储的数据，操作不可恢复</li>
+    </ul>
+
+    <h2>5. 权限使用说明</h2>
+    <p>本扩展申请的浏览器权限及其用途：</p>
+    <ul>
+      <li><code>tabs</code> / <code>activeTab</code>：监听标签页切换，计算页面停留时长</li>
+      <li><code>idle</code>：检测用户离开状态（AFK），避免记录无效时间</li>
+      <li><code>storage</code> / <code>unlimitedStorage</code>：本地数据持久化存储</li>
+      <li><code>alarms</code>：定时 AFK 检测任务</li>
+    </ul>
+
+    <h2>6. 政策更新</h2>
+    <p>如本隐私政策发生变更，我们将在扩展更新说明中告知用户。重大变更将要求用户重新确认。</p>
+
+    <h2>7. 联系方式</h2>
+    <p>如有任何隐私相关问题或建议，请联系我们：</p>
+    <p>📧 邮箱：<a href="mailto:1547401163@qq.com">1547401163@qq.com</a></p>
+
+    <div class="footer">
+      <p>© 2026 Trace（迹溯）. 保留所有权利。</p>
+    </div>
+  </div>
+</body>
+</html>
