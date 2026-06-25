@@ -176,7 +176,7 @@ trace-extension/
 ├── background.js              # Service Worker
 ├── content.js                 # Content Script
 ├── manifest.json              # 扩展配置
-├── 隐私政策.html               # 隐私政策
+├── policy.html               # 隐私政策
 └── README.md                  # 项目说明
 ```
 
@@ -184,7 +184,7 @@ trace-extension/
 
 ## 🔒 隐私政策
 
-[查看完整隐私政策](https://your-username.github.io/trace-extension/隐私政策.html)
+[查看完整隐私政策](https://cqpaul.github.io/trace-extension/policy.html)
 
 所有数据仅存储在用户本地设备中，不会上传至任何远程服务器。
 
