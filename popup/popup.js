@@ -54,7 +54,8 @@
     metricSnippets: document.getElementById('metric-snippets'),
     settingReadingDepth: document.getElementById('setting-reading-depth'),
     settingSnippets: document.getElementById('setting-snippets'),
-    settingThemeColor: document.getElementById('setting-theme-color')
+    settingThemeColor: document.getElementById('setting-theme-color'),
+
   };
 
   // ==================== 工具函数 ====================
@@ -273,12 +274,14 @@
       const { value: snippets } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureSnippets' });
       const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
 
+
       const color = themeColor || '#3b82f6';
       els.settingTracking.checked = tracking !== false;
       els.settingBadge.checked = badge !== false;
       els.settingReadingDepth.checked = readingDepth !== false;
       els.settingSnippets.checked = snippets === true;
       els.settingThemeColor.value = color;
+
       applyThemeColor(color);
     } catch (err) {
       console.error('[Trace Popup] Settings load failed:', err);
@@ -381,6 +384,7 @@
     applyThemeColor(color);
     saveSetting('themeColor', color);
   });
+
 
   // ==================== 初始化 ====================
   loadTodayData();

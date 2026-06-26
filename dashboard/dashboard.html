@@ -36,6 +36,10 @@
           <span class="nav-icon">🏷️</span>
           <span>分类管理</span>
         </button>
+        <button class="nav-item" data-view="ai">
+          <span class="nav-icon">🤖</span>
+          <span>AI 助手</span>
+        </button>
         <button class="nav-item" data-view="guide">
           <span class="nav-icon">📖</span>
           <span>使用指南</span>
@@ -63,7 +67,9 @@
       <section id="view-day" class="view-section active">
         <header class="view-header">
           <h2>日视图</h2>
-          <div class="date-selector" style="position:relative">
+          <div style="display:flex;align-items:center;gap:10px">
+            <button id="btn-ai-day" class="btn-primary" title="AI 生成日报">✨ AI 日报</button>
+            <div class="date-selector" style="position:relative">
             <div class="custom-date-trigger" id="day-date-trigger">
               <span class="date-text" id="day-date-text">今日</span>
               <span class="date-icon">📅</span>
@@ -78,6 +84,7 @@
                 <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
               </div>
               <div class="cal-days" id="day-cal-days"></div>
+            </div>
             </div>
           </div>
         </header>
@@ -121,7 +128,9 @@
       <section id="view-week" class="view-section">
         <header class="view-header">
           <h2>周视图</h2>
-          <div class="date-selector" style="position:relative">
+          <div style="display:flex;align-items:center;gap:10px">
+            <button id="btn-ai-week" class="btn-primary" title="AI 生成周报">✨ AI 周报</button>
+            <div class="date-selector" style="position:relative">
             <span class="date-label">选择一周</span>
             <div class="custom-date-trigger" id="week-date-trigger">
               <span class="date-text" id="week-date-text">最近7天</span>
@@ -138,6 +147,7 @@
               </div>
               <div class="cal-days" id="week-cal-days"></div>
               <div class="cal-week-hint" id="week-cal-hint"></div>
+            </div>
             </div>
           </div>
         </header>
@@ -257,8 +267,17 @@
       <section id="view-snippets" class="view-section">
         <header class="view-header">
           <h2>灵感碎片</h2>
-          <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
+          <div style="display:flex;align-items:center;gap:10px">
+            <button id="btn-ai-snippets" class="btn-primary hidden" title="AI 汇总选中的碎片">✨ AI 汇总</button>
+            <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
+          </div>
         </header>
+        <div class="snippet-toolbar">
+          <label class="snippet-select-all">
+            <input type="checkbox" id="snippet-select-all"> 全选
+          </label>
+          <span id="snippet-selected-count" class="snippet-selected-count hidden">已选 0 条</span>
+        </div>
         <div class="snippet-filters">
           <div class="search-box" style="position:relative;flex:1">
             <input id="snippet-keyword-input" type="text" placeholder="搜索碎片内容..." autocomplete="off">
@@ -292,16 +311,72 @@
         <header class="view-header">
           <h2>分类管理</h2>
           <div style="display:flex;gap:8px">
+            <button id="btn-ai-categorize" class="btn-primary">🤖 AI分类</button>
             <button id="btn-add-category" class="btn-primary">➕ 新建分类</button>
           </div>
         </header>
         <div class="category-hint">
           <p><strong>匹配域名：</strong>当访问的网址域名与列表中的域名匹配时，自动归入该分类。支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code> 可匹配所有子域名）。每行填写一个。</p>
-          <p><strong>匹配关键词：</strong>当页面正文内容中包含列表中的关键词时，自动归入该分类。用于辅助域名匹配，例如页面中出现「API」「框架」等词时自动识别为「开发」类。每行填写一个。</p>
-          <p><strong>优先级：</strong>域名匹配的优先级高于关键词匹配。如果同时命中多个分类，按规则列表中的顺序优先。</p>
+          <p><strong>AI 分类：</strong>点击「🤖 AI分类」按钮，系统会自动获取当前未分类的域名，通过大模型分析其内容类型并归入合适的分类。已有分类的数据不会被修改。</p>
+          <p><strong>优先级：</strong>如果同时命中多个分类，按规则列表中的顺序优先。可拖动卡片左侧手柄调整顺序。</p>
         </div>
         <div id="category-list" class="category-list">
           <div class="empty-tip">加载中...</div>
+        </div>
+      </section>
+
+      <!-- AI 助手视图 -->
+      <section id="view-ai" class="view-section">
+        <header class="view-header">
+          <h2>🤖 AI 助手配置</h2>
+        </header>
+        <div class="ai-config-card">
+          <h3>使用说明</h3>
+          <div class="guide-list">
+            <div class="guide-item">
+              <div class="guide-item-title">📅 AI 日报 / 📊 AI 周报</div>
+              <div class="guide-item-desc">在日视图或周视图页面点击「✨ AI 日报/周报」按钮，系统会将你的浏览数据结构化后发送给配置的大模型，生成一段个性化的浏览时光总结。数据仅在你的浏览器与模型服务商之间传输。</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-item-title">💡 灵感碎片 AI 汇总</div>
+              <div class="guide-item-desc">在灵感碎片视图中，通过勾选框多选碎片，然后点击「✨ AI 汇总」，大模型会为你提炼这些碎片的核心观点、关联关系和 actionable insights。</div>
+            </div>
+            <div class="guide-item">
+              <div class="guide-item-title">🔒 隐私说明</div>
+              <div class="guide-item-desc">API Key 和配置信息仅存储在浏览器本地 IndexedDB 中。所有的 AI 请求均直接从浏览器页面发出，不会经过 Trace 的开发者服务器。你也可以随时清除配置。</div>
+            </div>
+          </div>
+        </div>
+        <div class="ai-config-card">
+          <h3>大模型连接配置</h3>
+          <p class="ai-config-hint">所有数据仅在本地处理，API 调用直接由浏览器发起，不经过任何中间服务器。你的 API Key 仅保存在本地 IndexedDB 中。</p>
+          <div class="ai-config-form">
+            <div class="ai-config-field">
+              <label>API Key</label>
+              <input type="password" id="ai-config-key" placeholder="sk-...">
+            </div>
+            <div class="ai-config-field">
+              <label>模型</label>
+              <div class="custom-select" id="ai-config-model-wrapper">
+                <div class="custom-select-trigger" id="ai-config-model-trigger">
+                  <span id="ai-config-model-text">请先配置 API Key 并获取模型列表</span>
+                  <svg class="custom-select-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </div>
+                <div class="custom-select-dropdown" id="ai-config-model-dropdown" style="display:none;"></div>
+              </div>
+              <select id="ai-config-model" style="display:none;">
+                <option value="">请先配置 API Key 并获取模型列表</option>
+              </select>
+            </div>
+            <div class="ai-config-field">
+              <label>Base URL（可选，默认阿里百炼）</label>
+              <input type="text" id="ai-config-baseurl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+            </div>
+            <div class="ai-config-actions">
+              <button id="btn-ai-save" class="btn-primary">保存配置</button>
+              <button id="btn-ai-test" class="btn-secondary">测试连接</button>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -318,6 +393,21 @@
     </main>
   </div>
 
+  <!-- AI 结果弹窗 -->
+  <div id="ai-result-modal" class="modal-overlay hidden">
+    <div class="modal-box ai-modal-box">
+      <div class="ai-modal-header">
+        <h3 id="ai-result-title">AI 总结</h3>
+        <button id="ai-result-close" class="icon-btn" style="font-size:18px">✕</button>
+      </div>
+      <div id="ai-result-content" class="ai-result-content"></div>
+      <div class="ai-modal-footer">
+        <button id="ai-result-copy" class="btn-secondary">📋 复制全文</button>
+        <span id="ai-result-status" class="ai-status"></span>
+      </div>
+    </div>
+  </div>
+
   <!-- 确认弹窗 -->
   <div id="confirm-modal" class="modal-overlay hidden">
     <div class="modal-box">
@@ -332,6 +422,7 @@
 
   <div id="toast-container" class="toast-container"></div>
 
+  <script src="../lib/marked.min.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

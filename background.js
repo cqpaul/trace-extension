@@ -63,6 +63,26 @@ function isCacheValid() {
   return (Date.now() - todayStatsCacheTime) < CACHE_TTL_MS;
 }
 
+async function getUncategorizedDomains() {
+  const db = await initDB();
+  const sessions = await new Promise((resolve, reject) => {
+    const tx = db.transaction('sessions', 'readonly');
+    const store = tx.objectStore('sessions');
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+
+  const uncategorizedDomains = new Set();
+  for (const session of sessions) {
+    if (session.category === '其他' || !session.category) {
+      uncategorizedDomains.add(session.domain);
+    }
+  }
+
+  return Array.from(uncategorizedDomains);
+}
+
 async function getTodayStatsFromCacheOrDB() {
   const today = getDateString(Date.now());
   if (todayStatsCache && todayStatsCache.date === today && isCacheValid()) {
@@ -196,7 +216,7 @@ async function reclassifyRecentSessions() {
 
     const toUpdate = [];
     for (const session of sessions) {
-      const newCategory = classify(session.domain, session.keywords) || '其他';
+      const newCategory = classify(session.domain) || '其他';
       if (newCategory !== session.category) {
         session.category = newCategory;
         toUpdate.push(session);
@@ -235,23 +255,13 @@ async function reclassifyRecentSessions() {
   console.log('[Trace] Reclassified', updateCount, 'sessions across', affectedDates.size, 'dates');
 }
 
-function classify(domain, keywords = []) {
+function classify(domain) {
   if (!CATEGORY_RULES || !CATEGORY_RULES.categories) return '其他';
 
-  // 1. 域名精确匹配
+  // 域名精确匹配
   for (const [catName, rule] of Object.entries(CATEGORY_RULES.categories)) {
     if (rule.domains && rule.domains.some(d => domain === d || domain.endsWith('.' + d))) {
       return catName;
-    }
-  }
-
-  // 2. 关键词匹配（如果域名未命中）
-  if (keywords && keywords.length > 0) {
-    const kwText = keywords.join(' ');
-    for (const [catName, rule] of Object.entries(CATEGORY_RULES.categories)) {
-      if (rule.keywords && rule.keywords.some(kw => kwText.includes(kw))) {
-        return catName;
-      }
     }
   }
 
@@ -607,7 +617,7 @@ async function recalculateDailyStats(date) {
  * 更新已有 session 的内容摘要（由 content script 回调）
  */
 async function enrichSession(domain, url, summary, keywords, pageType, fallbackCategory) {
-  const autoCategory = classify(domain, keywords) || fallbackCategory || '其他';
+  const autoCategory = classify(domain) || fallbackCategory || '其他';
   const db = await initDB();
   const today = getDateString(Date.now());
 
@@ -740,7 +750,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           url,
           title: (title || '').substring(0, 200),
           keywords: (keywords || []).slice(0, 5),
-          category: classify(domain, keywords) || '其他',
+          category: classify(domain) || '其他',
           timestamp: now
         };
         const id = await saveSnippet(snippet);
@@ -1143,6 +1153,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ success });
       }
 
+      else if (request.type === 'getUncategorizedDomains') {
+        const domains = await getUncategorizedDomains();
+        sendResponse({ domains });
+      }
+
       else if (request.type === 'resetCategoryRules') {
         const success = await resetCategoryRules();
         sendResponse({ success });
@@ -1187,7 +1202,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     'showBadge': true,
     'sensitiveDomainsEnabled': true,
     'captureReadingDepth': true,
-    'captureSnippets': false
+    'captureSnippets': false,
+    'aiApiKey': '',
+    'aiModel': 'qwen-turbo',
+    'aiBaseUrl': ''
   };
 
   const db = await initDB();

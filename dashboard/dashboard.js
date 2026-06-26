@@ -144,6 +144,7 @@
       loadSnippetsView();
     }
     else if (view === 'categories') loadCategoriesView();
+    else if (view === 'ai') loadAiConfigView();
     else if (view === 'guide') loadGuideView();
   }
 
@@ -904,8 +905,10 @@
       const date = new Date(s.timestamp);
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const color = getCategoryColor(s.category || '其他');
+      const isSelected = selectedSnippetIds.has(s.id);
       return `
-        <div class="snippet-card" data-id="${s.id}" data-url="${(s.url || '').replace(/"/g, '&quot;')}">
+        <div class="snippet-card ${isSelected ? 'selected' : ''}" data-id="${s.id}" data-url="${(s.url || '').replace(/"/g, '&quot;')}">
+          <input type="checkbox" class="snippet-checkbox" data-id="${s.id}" ${isSelected ? 'checked' : ''}>
           <div class="snippet-text">${escapeHtml(s.text)}</div>
           <div class="snippet-meta">
             <span class="snippet-source">${escapeHtml(s.domain)} · ${escapeHtml(s.title || '')}</span>
@@ -1126,19 +1129,25 @@
 
     container.innerHTML = entries.map(([name, rule], index) => {
       const domains = (rule.domains || []).join('\n');
-      const keywords = (rule.keywords || []).join('\n');
-      const domainCount = (rule.domains || []).length;
-      const keywordCount = (rule.keywords || []).length;
+      const domainList = (rule.domains || []);
+      const domainCount = domainList.length;
+      const color = getCategoryColor(name);
+      const domainTags = domainList.map(d => `<span class="domain-tag">${escapeHtml(d)}</span>`).join('');
       return `
         <div class="category-card" data-name="${escapeAttr(name)}" data-index="${index}" draggable="true">
           <div class="drag-handle" title="拖动调整优先级">⋮⋮</div>
           <div class="category-view">
-            <div class="category-view-header">
-              <span class="category-view-name">${escapeHtml(name)}</span>
-              <span class="category-view-meta">${domainCount} 个域名 · ${keywordCount} 个关键词</span>
+            <div class="category-view-main">
+              <div class="category-view-left">
+                <span class="category-view-name" style="color:${color}">${escapeHtml(name)}</span>
+                <span class="category-view-meta">${domainCount} 个域名</span>
+              </div>
+              <div class="category-view-domains">
+                ${domainTags}
+              </div>
               <div class="category-view-actions">
-                <button class="btn-edit-cat btn-secondary">编辑</button>
-                <button class="btn-delete-cat btn-danger">删除</button>
+                <button class="btn-icon btn-edit-cat" title="编辑">✏️</button>
+                <button class="btn-icon btn-delete-cat" title="删除">🗑</button>
               </div>
             </div>
           </div>
@@ -1151,11 +1160,7 @@
             <div class="category-body">
               <div class="category-field">
                 <label>匹配域名（每行一个，支持后缀匹配如 .github.com）</label>
-                <textarea class="cat-domains-input" rows="4" placeholder="example.com\n.github.com">${escapeHtml(domains)}</textarea>
-              </div>
-              <div class="category-field">
-                <label>匹配关键词（每行一个，页面正文中包含即命中该分类）</label>
-                <textarea class="cat-keywords-input" rows="3" placeholder="关键词1\n关键词2">${escapeHtml(keywords)}</textarea>
+                <textarea class="cat-domains-input" rows="5" placeholder="example.com\n.github.com">${escapeHtml(domains)}</textarea>
               </div>
             </div>
           </div>
@@ -1305,7 +1310,6 @@
     if (e.target.classList.contains('btn-save-cat')) {
       const newName = card.querySelector('.cat-name-input').value.trim();
       const domainsText = card.querySelector('.cat-domains-input').value;
-      const keywordsText = card.querySelector('.cat-keywords-input').value;
 
       if (!newName) {
         showToast('分类名称不能为空', 'error');
@@ -1313,13 +1317,12 @@
       }
 
       const domains = domainsText.split('\n').map(s => s.trim()).filter(Boolean);
-      const keywords = keywordsText.split('\n').map(s => s.trim()).filter(Boolean);
 
       // 删除旧名称（如果名称变更）
       if (oldName && oldName !== newName) {
         delete currentCategoryRules.categories[oldName];
       }
-      currentCategoryRules.categories[newName] = { domains, keywords };
+      currentCategoryRules.categories[newName] = { domains };
 
       const { success } = await chrome.runtime.sendMessage({
         type: 'setCategoryRules',
@@ -1368,11 +1371,7 @@
         <div class="category-body">
           <div class="category-field">
             <label>匹配域名（每行一个，支持后缀匹配如 .github.com）</label>
-            <textarea class="cat-domains-input" rows="4" placeholder="example.com\n.github.com"></textarea>
-          </div>
-          <div class="category-field">
-            <label>匹配关键词（每行一个，页面正文中包含即命中该分类）</label>
-            <textarea class="cat-keywords-input" rows="3" placeholder="关键词1\n关键词2"></textarea>
+            <textarea class="cat-domains-input" rows="5" placeholder="example.com\n.github.com"></textarea>
           </div>
         </div>
       </div>
@@ -1380,6 +1379,80 @@
     container.appendChild(newCard);
     newCard.querySelector('.cat-name-input').focus();
   });
+
+  async function aiAutoCategorize() {
+    const btn = document.getElementById('btn-ai-categorize');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('loading');
+    btn.textContent = '🤖 分类中...';
+
+    try {
+      const { domains } = await chrome.runtime.sendMessage({ type: 'getUncategorizedDomains' });
+      if (!domains || domains.length === 0) {
+        showToast('当前没有未分类的域名', 'info');
+        return;
+      }
+
+      const categories = Object.keys(currentCategoryRules.categories || {});
+      if (categories.length === 0) {
+        showToast('请先创建至少一个分类', 'error');
+        return;
+      }
+
+      const prompt = '请对以下浏览域名进行自动分类。\\n\\n现有分类：\\n' + categories.map(c => `- ${c}`).join('\\n') + `\\n\\n未分类域名（共 ${domains.length} 个）：\\n` + domains.map(d => `- ${d}`).join('\\n') + `\\n\\n请根据域名的内容和用途，将每个域名归入最合适的现有分类。只返回纯 JSON 对象，不要 Markdown 代码块，不要其他说明文字。格式如下：\\n{\\n  \\"分类名1\\": [\\"domain1.com\\", \\"domain2.com\\"],\\n  \\"分类名2\\": [\\"domain3.com\\"]\\n}\\n无法确定的域名可以不包含在结果中，或归入\\"其他\\"。`;
+
+      showToast(`正在对 ${domains.length} 个域名进行 AI 分类...`, 'info');
+      const resultText = await callAIOnce([{ role: 'user', content: prompt }], { maxTokens: 4096, temperature: 0.3 });
+
+      let result;
+      try {
+        result = JSON.parse(resultText);
+      } catch (e) {
+        const jsonMatch = resultText.match(/\\{[\\s\\S]*\\}/);
+        if (jsonMatch) {
+          result = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error('AI 返回结果格式无法解析');
+        }
+      }
+
+      let assignedCount = 0;
+      for (const [catName, domainList] of Object.entries(result)) {
+        if (!currentCategoryRules.categories[catName]) continue;
+        const rule = currentCategoryRules.categories[catName];
+        const existingDomains = new Set(rule.domains || []);
+        for (const d of domainList) {
+          if (typeof d === 'string' && d.trim()) {
+            existingDomains.add(d.trim());
+            assignedCount++;
+          }
+        }
+        rule.domains = Array.from(existingDomains);
+      }
+
+      const { success } = await chrome.runtime.sendMessage({
+        type: 'setCategoryRules',
+        rules: currentCategoryRules
+      });
+
+      if (success) {
+        renderCategoryList();
+        showToast(`AI 分类完成，共归类 ${assignedCount} 个域名`, 'success');
+      } else {
+        showToast('保存分类规则失败', 'error');
+      }
+    } catch (err) {
+      console.error('[Trace Dashboard] AI categorize error:', err);
+      showToast(`AI 分类失败: ${err.message}`, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      btn.textContent = '🤖 AI分类';
+    }
+  }
+
+  document.getElementById('btn-ai-categorize').addEventListener('click', aiAutoCategorize);
 
   // ==================== 确认弹窗 ====================
   function showConfirmDialog(title, message) {
@@ -1660,6 +1733,558 @@
   document.getElementById('day-filter-clear').addEventListener('click', clearDayCategoryFilter);
   // 周视图筛选清除
   document.getElementById('week-filter-clear').addEventListener('click', clearWeekCategoryFilter);
+
+  // ==================== 灵感碎片多选 ====================
+  let selectedSnippetIds = new Set();
+
+  function updateSnippetSelectionUI() {
+    const countEl = document.getElementById('snippet-selected-count');
+    const btnAi = document.getElementById('btn-ai-snippets');
+    const count = selectedSnippetIds.size;
+    if (count > 0) {
+      countEl.textContent = `已选 ${count} 条`;
+      countEl.classList.remove('hidden');
+      btnAi.classList.remove('hidden');
+    } else {
+      countEl.classList.add('hidden');
+      btnAi.classList.add('hidden');
+    }
+  }
+
+  document.getElementById('snippet-list').addEventListener('change', (e) => {
+    const cb = e.target.closest('.snippet-checkbox');
+    if (!cb) return;
+    const id = Number(cb.dataset.id);
+    const card = cb.closest('.snippet-card');
+    if (cb.checked) {
+      selectedSnippetIds.add(id);
+      card.classList.add('selected');
+    } else {
+      selectedSnippetIds.delete(id);
+      card.classList.remove('selected');
+    }
+    updateSnippetSelectionUI();
+  });
+
+  document.getElementById('snippet-select-all').addEventListener('change', (e) => {
+    const checked = e.target.checked;
+    const cards = document.querySelectorAll('.snippet-card');
+    cards.forEach(card => {
+      const cb = card.querySelector('.snippet-checkbox');
+      if (!cb) return;
+      const id = Number(cb.dataset.id);
+      cb.checked = checked;
+      if (checked) {
+        selectedSnippetIds.add(id);
+        card.classList.add('selected');
+      } else {
+        selectedSnippetIds.delete(id);
+        card.classList.remove('selected');
+      }
+    });
+    updateSnippetSelectionUI();
+  });
+
+  // ==================== AI 配置 ====================
+  async function fetchModels(apiKey, baseUrl) {
+    const url = (baseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1') + '/models';
+    const resp = await fetch(url, {
+      headers: { 'Authorization': `Bearer ${apiKey}` }
+    });
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`HTTP ${resp.status}: ${text}`);
+    }
+    const data = await resp.json();
+    return (data.data || []).map(m => m.id).filter(id => id);
+  }
+
+  async function renderModelOptions(apiKey, baseUrl, savedModel) {
+    const select = document.getElementById('ai-config-model');
+    const triggerText = document.getElementById('ai-config-model-text');
+    const dropdown = document.getElementById('ai-config-model-dropdown');
+    const trigger = document.getElementById('ai-config-model-trigger');
+
+    select.innerHTML = '';
+    if (dropdown) dropdown.innerHTML = '';
+    if (dropdown) dropdown.style.display = 'none';
+    if (trigger) trigger.classList.remove('active');
+
+    if (!apiKey) {
+      select.innerHTML = '<option value="">请先配置 API Key 并获取模型列表</option>';
+      if (triggerText) triggerText.textContent = '请先配置 API Key 并获取模型列表';
+      return;
+    }
+
+    try {
+      const models = await fetchModels(apiKey, baseUrl);
+      if (!models || models.length === 0) {
+        select.innerHTML = '<option value="">未获取到模型列表</option>';
+        if (triggerText) triggerText.textContent = '未获取到模型列表';
+        return;
+      }
+
+      let selectedText = models[0];
+
+      models.forEach(id => {
+        // 同步隐藏 select
+        const option = document.createElement('option');
+        option.value = id;
+        option.textContent = id;
+        if (id === savedModel) {
+          option.selected = true;
+          selectedText = id;
+        }
+        select.appendChild(option);
+
+        // 自定义下拉选项
+        if (dropdown) {
+          const div = document.createElement('div');
+          div.className = 'custom-select-option' + (id === savedModel ? ' selected' : '');
+          div.textContent = id;
+          div.dataset.value = id;
+          div.addEventListener('click', () => {
+            select.value = id;
+            if (triggerText) triggerText.textContent = id;
+            dropdown.querySelectorAll('.custom-select-option').forEach(opt => opt.classList.remove('selected'));
+            div.classList.add('selected');
+            dropdown.style.display = 'none';
+            if (trigger) trigger.classList.remove('active');
+          });
+          dropdown.appendChild(div);
+        }
+      });
+
+      if (triggerText) triggerText.textContent = selectedText;
+    } catch (err) {
+      console.error('[Trace Dashboard] fetchModels error:', err);
+      select.innerHTML = '<option value="">获取模型列表失败，请检查 API Key 和 Base URL</option>';
+      if (triggerText) triggerText.textContent = '获取模型列表失败，请检查 API Key 和 Base URL';
+    }
+  }
+
+  async function loadAiConfigView() {
+    try {
+      const [{ value: aiKey }, { value: aiModel }, { value: aiBaseUrl }] = await Promise.all([
+        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiApiKey' }),
+        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiModel' }),
+        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
+      ]);
+      document.getElementById('ai-config-key').value = aiKey || '';
+      document.getElementById('ai-config-baseurl').value = aiBaseUrl || '';
+
+      // 动态获取模型列表并渲染下拉框
+      await renderModelOptions(aiKey, aiBaseUrl, aiModel);
+    } catch (err) {
+      console.error('[Trace Dashboard] loadAiConfigView error:', err);
+    }
+  }
+
+  async function saveAiConfig() {
+    const key = document.getElementById('ai-config-key').value.trim();
+    const model = document.getElementById('ai-config-model').value;
+    const baseUrl = document.getElementById('ai-config-baseurl').value.trim();
+
+    await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiApiKey', value: key });
+    await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiModel', value: model });
+    await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiBaseUrl', value: baseUrl });
+    showToast('AI 配置已保存');
+
+    // 保存后刷新模型列表
+    await renderModelOptions(key, baseUrl, model);
+  }
+
+  async function testAiConnection() {
+    const key = document.getElementById('ai-config-key').value.trim();
+    const model = document.getElementById('ai-config-model').value;
+    const baseUrl = document.getElementById('ai-config-baseurl').value.trim() || 'https://dashscope.aliyuncs.com/compatible-mode/v1';
+
+    if (!key) {
+      showToast('请先填写 API Key', 'error');
+      return;
+    }
+
+    showToast('正在测试连接...', 'info');
+    try {
+      const resp = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify({
+          model: model,
+          messages: [{ role: 'user', content: '你好，请回复"连接成功"' }],
+          max_tokens: 20
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.text();
+        throw new Error(`HTTP ${resp.status}: ${err}`);
+      }
+      const data = await resp.json();
+      const reply = data.choices?.[0]?.message?.content || '无回复';
+      showToast(`连接成功: ${reply.slice(0, 30)}`, 'success');
+    } catch (err) {
+      showToast(`连接失败: ${err.message}`, 'error');
+    }
+  }
+
+  document.getElementById('btn-ai-save').addEventListener('click', saveAiConfig);
+  document.getElementById('btn-ai-test').addEventListener('click', testAiConnection);
+
+  // 自定义下拉框交互
+  const modelTrigger = document.getElementById('ai-config-model-trigger');
+  const modelDropdown = document.getElementById('ai-config-model-dropdown');
+  const modelWrapper = document.getElementById('ai-config-model-wrapper');
+
+  if (modelTrigger && modelDropdown) {
+    modelTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = modelDropdown.style.display === 'block';
+      modelDropdown.style.display = isOpen ? 'none' : 'block';
+      modelTrigger.classList.toggle('active', !isOpen);
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (modelWrapper && !modelWrapper.contains(e.target)) {
+      if (modelDropdown) modelDropdown.style.display = 'none';
+      if (modelTrigger) modelTrigger.classList.remove('active');
+    }
+  });
+
+  // ==================== AI 通用调用（流式） ====================
+  async function* callAIStream(messages, options = {}) {
+    const [{ value: aiKey }, { value: aiModel }, { value: aiBaseUrl }] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiApiKey' }),
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiModel' }),
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
+    ]);
+
+    if (!aiKey) {
+      throw new Error('未配置 API Key，请先在「AI 助手」页面配置');
+    }
+
+    const model = aiModel || 'qwen-turbo';
+    const baseUrl = (aiBaseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '');
+
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aiKey}` },
+      body: JSON.stringify({
+        model: model,
+        messages: messages,
+        stream: true,
+        max_tokens: options.maxTokens || 2048,
+        temperature: options.temperature ?? 0.7
+      })
+    });
+
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`API 错误 (${resp.status}): ${text}`);
+    }
+
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed === 'data: [DONE]') continue;
+        if (trimmed.startsWith('data: ')) {
+          try {
+            const json = JSON.parse(trimmed.slice(6));
+            const delta = json.choices?.[0]?.delta?.content;
+            if (delta) yield delta;
+          } catch (e) {
+            // ignore parse errors
+          }
+        }
+      }
+    }
+  }
+
+  // ==================== AI 通用调用（非流式） ====================
+  async function callAIOnce(messages, options = {}) {
+    const [{ value: aiKey }, { value: aiModel }, { value: aiBaseUrl }] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiApiKey' }),
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiModel' }),
+      chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
+    ]);
+
+    if (!aiKey) {
+      throw new Error('未配置 API Key，请先在「AI 助手」页面配置');
+    }
+
+    const model = aiModel || 'qwen-turbo';
+    const baseUrl = (aiBaseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '');
+
+    const resp = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aiKey}` },
+      body: JSON.stringify({
+        model: model,
+        messages: messages,
+        stream: false,
+        max_tokens: options.maxTokens || 2048,
+        temperature: options.temperature ?? 0.7
+      })
+    });
+
+    if (!resp.ok) {
+      const text = await resp.text();
+      throw new Error(`API 错误 (${resp.status}): ${text}`);
+    }
+
+    const data = await resp.json();
+    return data.choices?.[0]?.message?.content || '';
+  }
+
+  // ==================== AI 结果弹窗 ====================
+  let aiResultRawText = '';
+
+  function openAiModal(title) {
+    aiResultRawText = '';
+    document.getElementById('ai-result-title').textContent = title;
+    const el = document.getElementById('ai-result-content');
+    el.textContent = '';
+    el.classList.remove('markdown-body');
+    el.classList.add('streaming');
+    document.getElementById('ai-result-status').textContent = '思考中...';
+    document.getElementById('ai-result-modal').classList.remove('hidden');
+  }
+
+  function closeAiModal() {
+    document.getElementById('ai-result-modal').classList.add('hidden');
+  }
+
+  function appendAiResult(text) {
+    aiResultRawText += text;
+    const el = document.getElementById('ai-result-content');
+    // 流式过程中显示纯文本，避免不完整的 Markdown 被错误解析
+    el.textContent = aiResultRawText;
+    el.scrollTop = el.scrollHeight;
+  }
+
+  function finishAiResult() {
+    const el = document.getElementById('ai-result-content');
+    el.classList.remove('streaming');
+    document.getElementById('ai-result-status').textContent = '已完成';
+    // 完成后渲染 Markdown
+    if (typeof marked !== 'undefined' && aiResultRawText) {
+      el.classList.add('markdown-body');
+      el.innerHTML = marked.parse(aiResultRawText);
+    }
+  }
+
+  document.getElementById('ai-result-close').addEventListener('click', closeAiModal);
+  document.getElementById('ai-result-modal').addEventListener('click', (e) => {
+    if (e.target === document.getElementById('ai-result-modal')) closeAiModal();
+  });
+  document.getElementById('ai-result-copy').addEventListener('click', () => {
+    navigator.clipboard.writeText(aiResultRawText).then(() => showToast('已复制到剪贴板'));
+  });
+
+  // ==================== AI 日报 ====================
+  async function generateDayAISummary() {
+    const dateStr = formatDate(currentDate);
+    const [{ stats }, { sessions }] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+    ]);
+
+    if (!stats || stats.totalDuration === 0) {
+      showToast('当日无数据，无法生成日报', 'error');
+      return;
+    }
+
+    const catBreakdown = Object.entries(stats.categoryBreakdown || {})
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, ms]) => `${cat}: ${formatDuration(ms)}`)
+      .join('\n');
+
+    const topDomains = (stats.topDomains || []).slice(0, 8)
+      .map(d => `- ${d.domain} (${formatDuration(d.duration)}, ${d.category || '其他'})`)
+      .join('\n');
+
+    const hourly = (stats.hourlyDistribution || [])
+      .map((s, h) => `${h}:00-${h + 1}:00: ${Math.round(s / 60)}分钟`)
+      .filter(s => !s.endsWith('0分钟'));
+
+    const readingSummary = await chrome.runtime.sendMessage({ type: 'getReadingSummary' });
+
+    const prompt = `请根据以下浏览数据，生成一段亲切、有洞察的「浏览时光日报」。请用中文，语气像一位了解用户的朋友。可以包含：整体评价、时间分布特点、关注领域分析、专注度点评、一条轻量建议。
+
+日期：${dateStr}
+总浏览时长：${formatDuration(stats.totalDuration)}
+访问网站数：${stats.domainCount || 0}
+浏览页面数：${stats.pageCount || 0}
+
+分类分布：
+${catBreakdown}
+
+主要访问网站：
+${topDomains}
+
+活跃时段（有数据的小时）：
+${hourly.join('\n')}
+
+阅读质量：平均阅读深度 ${readingSummary.avgScrollDepth || 0}%，注意力纯度 ${readingSummary.avgPurity || 0}%，深度阅读 ${readingSummary.deepReadCount || 0} 次
+`;
+
+    openAiModal(`✨ AI 日报 · ${dateStr}`);
+    let fullText = '';
+    try {
+      for await (const chunk of callAIStream([{ role: 'user', content: prompt }])) {
+        fullText += chunk;
+        appendAiResult(chunk);
+      }
+      finishAiResult();
+    } catch (err) {
+      document.getElementById('ai-result-status').textContent = '出错';
+      appendAiResult(`\n\n[错误] ${err.message}`);
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.getElementById('btn-ai-day').addEventListener('click', generateDayAISummary);
+
+  // ==================== AI 周报 ====================
+  async function generateWeekAISummary() {
+    const end = new Date(weekEndDate);
+    const start = addDays(end, -6);
+    const dates = [];
+    for (let i = 0; i < 7; i++) dates.push(formatDate(addDays(start, i)));
+
+    const statsList = await Promise.all(dates.map(d =>
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+    ));
+
+    const hasData = statsList.some(s => s && s.totalDuration > 0);
+    if (!hasData) {
+      showToast('本周无数据，无法生成周报', 'error');
+      return;
+    }
+
+    let totalDuration = 0;
+    const allCats = {};
+    const allDomains = {};
+    const dailyLines = [];
+
+    statsList.forEach((stats, idx) => {
+      const d = dates[idx];
+      if (!stats || stats.totalDuration === 0) {
+        dailyLines.push(`${d}: 无记录`);
+        return;
+      }
+      totalDuration += stats.totalDuration;
+      dailyLines.push(`${d}: ${formatDuration(stats.totalDuration)}, ${stats.domainCount || 0}个网站`);
+      Object.entries(stats.categoryBreakdown || {}).forEach(([cat, ms]) => {
+        allCats[cat] = (allCats[cat] || 0) + ms;
+      });
+      (stats.topDomains || []).forEach(d => {
+        allDomains[d.domain] = (allDomains[d.domain] || 0) + d.duration;
+      });
+    });
+
+    const catBreakdown = Object.entries(allCats)
+      .sort((a, b) => b[1] - a[1])
+      .map(([cat, ms]) => `${cat}: ${formatDuration(ms)}`)
+      .join('\n');
+
+    const topDomains = Object.entries(allDomains)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 8)
+      .map(([domain, duration]) => `- ${domain}: ${formatDuration(duration)}`)
+      .join('\n');
+
+    const prompt = `请根据以下一周的浏览数据，生成一段有洞察的「浏览时光周报」。请用中文，像一位关心用户数字健康的朋友。包含：本周整体画像、时间趋势点评、关注领域变化、网站使用分析、对下周的轻量建议。
+
+周期：${dates[0]} ~ ${dates[6]}
+周总时长：${formatDuration(totalDuration)}
+
+每日概况：
+${dailyLines.join('\n')}
+
+分类汇总：
+${catBreakdown}
+
+主要访问网站：
+${topDomains}
+`;
+
+    openAiModal(`✨ AI 周报 · ${dates[0]} ~ ${dates[6]}`);
+    try {
+      for await (const chunk of callAIStream([{ role: 'user', content: prompt }])) {
+        appendAiResult(chunk);
+      }
+      finishAiResult();
+    } catch (err) {
+      document.getElementById('ai-result-status').textContent = '出错';
+      appendAiResult(`\n\n[错误] ${err.message}`);
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.getElementById('btn-ai-week').addEventListener('click', generateWeekAISummary);
+
+  // ==================== 灵感碎片 AI 汇总 ====================
+  async function generateSnippetSummary() {
+    if (selectedSnippetIds.size === 0) {
+      showToast('请先选择至少一条灵感碎片', 'error');
+      return;
+    }
+
+    const { snippets } = await chrome.runtime.sendMessage({
+      type: 'getSnippets',
+      keyword: currentSnippetKeyword || undefined,
+      date: currentSnippetDate || undefined,
+      limit: 200
+    });
+
+    const selected = (snippets || []).filter(s => selectedSnippetIds.has(s.id));
+    if (selected.length === 0) {
+      showToast('选中的碎片已不可用', 'error');
+      return;
+    }
+
+    const fragments = selected.map((s, i) => {
+      return `【碎片${i + 1}】
+来源：${s.domain} · ${s.title || ''}
+时间：${new Date(s.timestamp).toLocaleString('zh-CN')}
+内容：${s.text}
+关键词：${(s.keywords || []).join(', ') || '无'}
+`;
+    }).join('\n---\n');
+
+    const prompt = `请对以下 ${selected.length} 条灵感碎片进行深度汇总，生成一份「精要信息」。要求：
+1. 提炼核心观点和关键洞察
+2. 找出碎片之间的关联和主题聚类
+3. 总结可执行的行动建议（actionable insights）
+4. 语言简洁、结构化，使用 Markdown 格式
+
+${fragments}
+`;
+
+    openAiModal(`✨ 灵感碎片汇总 · ${selected.length} 条`);
+    try {
+      for await (const chunk of callAIStream([{ role: 'user', content: prompt }])) {
+        appendAiResult(chunk);
+      }
+      finishAiResult();
+    } catch (err) {
+      document.getElementById('ai-result-status').textContent = '出错';
+      appendAiResult(`\n\n[错误] ${err.message}`);
+      showToast(err.message, 'error');
+    }
+  }
+
+  document.getElementById('btn-ai-snippets').addEventListener('click', generateSnippetSummary);
 
   // ==================== 初始化 ====================
   loadThemeColor().then(() => {

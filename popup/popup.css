@@ -456,6 +456,31 @@ body {
   cursor: pointer;
 }
 
+.settings-divider {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(148, 163, 184, 0.7);
+  margin: 16px 0 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.setting-item input[type="password"],
+.setting-item input[type="text"] {
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  outline: none;
+}
+
+.setting-item input[type="password"]:focus,
+.setting-item input[type="text"]:focus {
+  border-color: var(--theme-color, #3b82f6);
+}
+
 .setting-actions {
   margin-top: 20px;
   display: flex;
