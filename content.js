@@ -121,14 +121,17 @@
       const searchKeyword = extractSearchKeyword(url);
       summary = searchKeyword ? `搜索: ${searchKeyword}` : '搜索引擎结果页';
       keywords = searchKeyword ? [searchKeyword] : [];
+      traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
     }
     else if (isVideoPage()) {
       pageType = 'video';
       summary = title ? `视频: ${title}` : '视频页面';
+      traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
     }
     else if (isImageGallery()) {
       pageType = 'gallery';
       summary = title ? `图集: ${title}` : '图片页面';
+      traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
     }
     else {
       // 普通文章页：用 Readability 提取
@@ -153,10 +156,12 @@
         } else {
           // Readability 失败，fallback 到 meta description
           summary = metaDesc || getHeadingText() || title || '动态内容页面';
+          traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
         }
       } catch (err) {
         console.log('[Trace] Readability error:', err);
         summary = metaDesc || getHeadingText() || title || '内容提取失败';
+        traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
       }
     }
 
@@ -225,6 +230,23 @@
     return Math.min(100, Math.max(0, Math.round((window.scrollY / docHeight) * 100)));
   }
 
+  // 发送阅读深度数据到后台
+  function sendReadingMetrics() {
+    try {
+      chrome.runtime.sendMessage({
+        type: 'readingMetrics',
+        data: {
+          scrollDepth: traceMetrics.scrollDepth,
+          maxScrollDepth: traceMetrics.maxScrollDepth,
+          visibleDuration: traceMetrics.visibleDuration,
+          contentLength: traceMetrics.contentLength
+        }
+      });
+    } catch (e) {
+      // Service Worker 可能未激活，静默失败
+    }
+  }
+
   // 滚动监听（节流 500ms）
   let scrollThrottle = null;
   window.addEventListener('scroll', () => {
@@ -245,27 +267,24 @@
       traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
       traceMetrics.visibleStart = null;
     }
+    // 页面变为 hidden 时立即回传（切换标签页场景）
+    if (document.visibilityState === 'hidden') {
+      sendReadingMetrics();
+    }
   });
 
-  // 页面卸载前回传阅读深度数据
+  // 定时回传（每 30 秒），避免长时间停留后数据丢失
+  setInterval(() => {
+    sendReadingMetrics();
+  }, 30000);
+
+  // 页面卸载前回传阅读深度数据（兜底）
   window.addEventListener('beforeunload', () => {
     if (traceMetrics.visibleStart) {
       traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
       traceMetrics.visibleStart = null;
     }
-    try {
-      chrome.runtime.sendMessage({
-        type: 'readingMetrics',
-        data: {
-          scrollDepth: traceMetrics.scrollDepth,
-          maxScrollDepth: traceMetrics.maxScrollDepth,
-          visibleDuration: traceMetrics.visibleDuration,
-          contentLength: traceMetrics.contentLength
-        }
-      });
-    } catch (e) {
-      // Service Worker 可能未激活，静默失败
-    }
+    sendReadingMetrics();
   });
 
   // ==================== 新增：灵感捕手 ====================
