@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Trace Extension - Service Worker (background.js)
  * 核心职责：标签页切换监听、停留时长计算、AFK检测、数据持久化
  */
@@ -53,19 +53,186 @@ function getDateString(timestamp) {
   return new Date(timestamp).toISOString().split('T')[0];
 }
 
+// ==================== 今日统计数据缓存 ====================
+let todayStatsCache = null;
+let todayStatsCacheTime = 0;
+const CACHE_TTL_MS = 60000; // 缓存有效期60秒
+
+function isCacheValid() {
+  if (!todayStatsCache) return false;
+  return (Date.now() - todayStatsCacheTime) < CACHE_TTL_MS;
+}
+
+async function getTodayStatsFromCacheOrDB() {
+  const today = getDateString(Date.now());
+  if (todayStatsCache && todayStatsCache.date === today && isCacheValid()) {
+    return todayStatsCache;
+  }
+  const db = await initDB();
+  const stats = await new Promise((resolve, reject) => {
+    const tx = db.transaction('dailyStats', 'readonly');
+    const store = tx.objectStore('dailyStats');
+    const req = store.get(today);
+    req.onsuccess = () => resolve(req.result || null);
+    req.onerror = () => reject(req.error);
+  });
+  todayStatsCache = stats;
+  todayStatsCacheTime = Date.now();
+  return stats;
+}
+
+function invalidateTodayStatsCache() {
+  todayStatsCache = null;
+  todayStatsCacheTime = 0;
+}
+
+function updateTodayStatsCache(stats) {
+  todayStatsCache = stats;
+  todayStatsCacheTime = Date.now();
+}
+
 // ==================== 分类规则 ====================
 let CATEGORY_RULES = null;
+
+const CUSTOM_RULES_KEY = 'customCategoryRules';
 
 async function loadCategoryRules() {
   try {
     const url = chrome.runtime.getURL('data/category-rules.json');
     const resp = await fetch(url);
-    CATEGORY_RULES = await resp.json();
+    const baseRules = await resp.json();
+    const customRules = await loadCustomCategoryRules();
+    CATEGORY_RULES = {
+      categories: { ...baseRules.categories, ...customRules.categories },
+      searchEngines: { ...baseRules.searchEngines, ...customRules.searchEngines }
+    };
     console.log('[Trace] Category rules loaded');
   } catch (err) {
     console.error('[Trace] Failed to load category rules:', err);
     CATEGORY_RULES = { categories: {}, searchEngines: {} };
   }
+}
+
+async function loadCustomCategoryRules() {
+  try {
+    const db = await initDB();
+    const result = await new Promise((resolve, reject) => {
+      const tx = db.transaction('settings', 'readonly');
+      const store = tx.objectStore('settings');
+      const req = store.get(CUSTOM_RULES_KEY);
+      req.onsuccess = () => resolve(req.result ? req.result.value : { categories: {}, searchEngines: {} });
+      req.onerror = () => reject(req.error);
+    });
+    return result || { categories: {}, searchEngines: {} };
+  } catch (err) {
+    console.error('[Trace] Failed to load custom category rules:', err);
+    return { categories: {}, searchEngines: {} };
+  }
+}
+
+async function saveCustomCategoryRules(rules) {
+  try {
+    const db = await initDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('settings', 'readwrite');
+      const store = tx.objectStore('settings');
+      store.put({ key: CUSTOM_RULES_KEY, value: rules });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    // 重新加载规则以更新内存中的 CATEGORY_RULES
+    await loadCategoryRules();
+    // 重新分类已有 sessions
+    await reclassifyRecentSessions();
+    return true;
+  } catch (err) {
+    console.error('[Trace] Failed to save custom category rules:', err);
+    return false;
+  }
+}
+
+async function resetCategoryRules() {
+  try {
+    const db = await initDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('settings', 'readwrite');
+      const store = tx.objectStore('settings');
+      store.delete(CUSTOM_RULES_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    await loadCategoryRules();
+    // 重新分类已有 sessions
+    await reclassifyRecentSessions();
+    return true;
+  } catch (err) {
+    console.error('[Trace] Failed to reset category rules:', err);
+    return false;
+  }
+}
+
+/**
+ * 重新分类最近7天的 sessions（规则变更后同步历史数据）
+ */
+async function reclassifyRecentSessions() {
+  const db = await initDB();
+  const dates = [];
+  for (let i = 0; i < 7; i++) {
+    dates.push(getDateString(Date.now() - i * 86400000));
+  }
+
+  const affectedDates = new Set();
+  let updateCount = 0;
+
+  for (const date of dates) {
+    const sessions = await new Promise((resolve, reject) => {
+      const tx = db.transaction('sessions', 'readonly');
+      const store = tx.objectStore('sessions');
+      const index = store.index('date');
+      const req = index.getAll(date);
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+
+    const toUpdate = [];
+    for (const session of sessions) {
+      const newCategory = classify(session.domain, session.keywords) || '其他';
+      if (newCategory !== session.category) {
+        session.category = newCategory;
+        toUpdate.push(session);
+        affectedDates.add(session.date);
+      }
+    }
+
+    if (toUpdate.length > 0) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction('sessions', 'readwrite');
+        const store = tx.objectStore('sessions');
+        for (const session of toUpdate) {
+          store.put(session);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      updateCount += toUpdate.length;
+    }
+  }
+
+  // 重新计算受影响的 dailyStats
+  for (const date of affectedDates) {
+    try {
+      await recalculateDailyStats(date);
+    } catch (e) {
+      console.error('[Trace] recalculateDailyStats failed:', e);
+    }
+  }
+
+  if (updateCount > 0) {
+    invalidateTodayStatsCache();
+    await updateBadge();
+  }
+
+  console.log('[Trace] Reclassified', updateCount, 'sessions across', affectedDates.size, 'dates');
 }
 
 function classify(domain, keywords = []) {
@@ -107,15 +274,7 @@ async function updateBadge() {
       return;
     }
 
-    const today = getDateString(Date.now());
-    const db = await initDB();
-    const stats = await new Promise((resolve, reject) => {
-      const tx = db.transaction('dailyStats', 'readonly');
-      const store = tx.objectStore('dailyStats');
-      const req = store.get(today);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
+    const stats = await getTodayStatsFromCacheOrDB();
 
     if (stats && stats.totalDuration > 0) {
       const hours = Math.floor(stats.totalDuration / 3600000);
@@ -362,7 +521,12 @@ async function updateDailyStats(session) {
       }
 
       store.put(stats);
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => {
+        if (date === getDateString(Date.now())) {
+          updateTodayStatsCache(stats);
+        }
+        resolve();
+      };
       tx.onerror = () => reject(tx.error);
     };
 
@@ -433,6 +597,10 @@ async function recalculateDailyStats(date) {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
+
+  if (date === getDateString(Date.now())) {
+    updateTodayStatsCache(stats);
+  }
 }
 
 /**
@@ -615,12 +783,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
       // ---- 获取今日统计 ----
       if (request.type === 'getTodayStats') {
-        const today = getDateString(Date.now());
-        const tx = db.transaction('dailyStats', 'readonly');
-        const store = tx.objectStore('dailyStats');
-        const req = store.get(today);
-        req.onsuccess = () => sendResponse({ stats: req.result || null });
-        req.onerror = () => sendResponse({ stats: null, error: req.error?.message });
+        try {
+          const stats = await getTodayStatsFromCacheOrDB();
+          sendResponse({ stats });
+        } catch (err) {
+          sendResponse({ stats: null, error: err.message });
+        }
       }
 
       // ---- 获取指定日期的 sessions ----
@@ -777,6 +945,145 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ data: { sessions, dailyStats: stats, snippets } });
       }
 
+      // ---- 导入数据 ----
+      else if (request.type === 'importData') {
+        const { data } = request;
+        if (!data || typeof data !== 'object') {
+          sendResponse({ success: false, error: '无效的数据格式' });
+          return;
+        }
+
+        const result = { sessionsImported: 0, dailyStatsImported: 0, snippetsImported: 0, errors: [] };
+        const affectedDates = new Set();
+
+        try {
+          const db = await initDB();
+
+          // 1. 导入 sessions（去掉自增id，让数据库重新分配）
+          if (Array.isArray(data.sessions) && data.sessions.length > 0) {
+            const tx = db.transaction('sessions', 'readwrite');
+            const store = tx.objectStore('sessions');
+            for (const session of data.sessions) {
+              if (!session || !session.startTime) continue;
+              try {
+                const { id, ...sessionData } = session;
+                store.add(sessionData);
+                result.sessionsImported++;
+                if (sessionData.date) affectedDates.add(sessionData.date);
+              } catch (e) {
+                result.errors.push('session: ' + e.message);
+              }
+            }
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+          }
+
+          // 2. 导入 dailyStats（按date合并）
+          if (Array.isArray(data.dailyStats) && data.dailyStats.length > 0) {
+            // 先读取所有现有数据（避免在write事务内使用await导致事务提前提交）
+            const existingMap = {};
+            const readTx = db.transaction('dailyStats', 'readonly');
+            const readStore = readTx.objectStore('dailyStats');
+            for (const stats of data.dailyStats) {
+              if (!stats || !stats.date) continue;
+              const existing = await new Promise((resolve) => {
+                const getReq = readStore.get(stats.date);
+                getReq.onsuccess = () => resolve(getReq.result);
+              });
+              existingMap[stats.date] = existing || null;
+            }
+            await new Promise((resolve) => { readTx.oncomplete = () => resolve(); });
+
+            const tx = db.transaction('dailyStats', 'readwrite');
+            const store = tx.objectStore('dailyStats');
+            for (const stats of data.dailyStats) {
+              if (!stats || !stats.date) continue;
+              try {
+                const existing = existingMap[stats.date];
+                if (existing) {
+                  // 合并：累加总时长和页面数，合并域名列表
+                  existing.totalDuration += stats.totalDuration || 0;
+                  existing.pageCount += stats.pageCount || 0;
+                  // 合并分类分布
+                  for (const [cat, duration] of Object.entries(stats.categoryBreakdown || {})) {
+                    existing.categoryBreakdown[cat] = (existing.categoryBreakdown[cat] || 0) + duration;
+                  }
+                  // 合并小时分布
+                  (stats.hourlyDistribution || []).forEach((seconds, h) => {
+                    existing.hourlyDistribution[h] = (existing.hourlyDistribution[h] || 0) + seconds;
+                  });
+                  // 合并域名（去重累加）
+                  for (const d of stats.topDomains || []) {
+                    const existingDomain = existing.topDomains.find(x => x.domain === d.domain);
+                    if (existingDomain) {
+                      existingDomain.duration += d.duration;
+                    } else {
+                      existing.topDomains.push(d);
+                    }
+                  }
+                  existing.topDomains.sort((a, b) => b.duration - a.duration);
+                  if (existing.topDomains.length > 20) {
+                    existing.topDomains = existing.topDomains.slice(0, 20);
+                  }
+                  existing.domainCount = existing.topDomains.length;
+                  store.put(existing);
+                } else {
+                  store.put(stats);
+                }
+                result.dailyStatsImported++;
+                affectedDates.add(stats.date);
+              } catch (e) {
+                result.errors.push('dailyStats: ' + e.message);
+              }
+            }
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+          }
+
+          // 3. 导入 snippets（去掉自增id）
+          if (Array.isArray(data.snippets) && data.snippets.length > 0) {
+            const tx = db.transaction('snippets', 'readwrite');
+            const store = tx.objectStore('snippets');
+            for (const snippet of data.snippets) {
+              if (!snippet || !snippet.timestamp) continue;
+              try {
+                const { id, ...snippetData } = snippet;
+                store.add(snippetData);
+                result.snippetsImported++;
+              } catch (e) {
+                result.errors.push('snippet: ' + e.message);
+              }
+            }
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+          }
+
+          // 4. 重新计算受影响的 dailyStats（确保派生数据准确）
+          for (const date of affectedDates) {
+            try {
+              await recalculateDailyStats(date);
+            } catch (e) {
+              console.error('[Trace] recalculateDailyStats failed for', date, e);
+            }
+          }
+
+          // 5. 更新缓存和Badge
+          invalidateTodayStatsCache();
+          await updateBadge();
+
+          sendResponse({ success: true, result });
+        } catch (err) {
+          console.error('[Trace] Import failed:', err);
+          sendResponse({ success: false, error: err.message, result });
+        }
+      }
+
       // ---- 清除所有数据 ----
       else if (request.type === 'clearAllData') {
         await new Promise((resolve, reject) => {
@@ -788,6 +1095,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           tx.onerror = () => reject(tx.error);
         });
         await chrome.storage.session.remove('currentSession');
+        invalidateTodayStatsCache();
         await updateBadge();
         sendResponse({ success: true });
       }
@@ -821,6 +1129,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           await updateBadge();
         }
         sendResponse({ success: true });
+      }
+
+      // ---- 分类规则 ----
+      else if (request.type === 'getCategoryRules') {
+        const customRules = await loadCustomCategoryRules();
+        sendResponse({ rules: customRules });
+      }
+
+      else if (request.type === 'setCategoryRules') {
+        const { rules } = request;
+        const success = await saveCustomCategoryRules(rules);
+        sendResponse({ success });
+      }
+
+      else if (request.type === 'resetCategoryRules') {
+        const success = await resetCategoryRules();
+        sendResponse({ success });
       }
 
       else {
@@ -903,3 +1228,4 @@ chrome.runtime.onStartup.addListener(async () => {
   chrome.alarms.create('afk-check', { periodInMinutes: AFK_CHECK_INTERVAL_MINUTES });
   await updateBadge();
 });
+

@@ -32,12 +32,20 @@
           <span class="nav-icon">💡</span>
           <span>灵感碎片</span>
         </button>
+        <button class="nav-item" data-view="categories">
+          <span class="nav-icon">🏷️</span>
+          <span>分类管理</span>
+        </button>
         <button class="nav-item" data-view="guide">
           <span class="nav-icon">📖</span>
           <span>使用指南</span>
         </button>
       </nav>
       <div class="sidebar-footer">
+        <button id="btn-import" class="btn-text">
+          <span class="nav-icon">📤</span>
+          <span>导入数据</span>
+        </button>
         <button id="btn-export" class="btn-text">
           <span class="nav-icon">📥</span>
           <span>导出数据</span>
@@ -99,6 +107,10 @@
         </div>
         <div class="chart-card">
           <h3>域名排行</h3>
+          <div id="day-filter-bar" class="filter-bar hidden">
+            <span>当前只看「<strong id="day-filter-label"></strong>」分类</span>
+            <button id="day-filter-clear" class="btn-text">清除筛选</button>
+          </div>
           <div id="day-domain-list" class="domain-table">
             <!-- 动态生成 -->
           </div>
@@ -245,6 +257,24 @@
         </div>
       </section>
 
+      <!-- 分类管理 -->
+      <section id="view-categories" class="view-section">
+        <header class="view-header">
+          <h2>分类管理</h2>
+          <div style="display:flex;gap:8px">
+            <button id="btn-add-category" class="btn-primary">➕ 新建分类</button>
+          </div>
+        </header>
+        <div class="category-hint">
+          <p><strong>匹配域名：</strong>当访问的网址域名与列表中的域名匹配时，自动归入该分类。支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code> 可匹配所有子域名）。每行填写一个。</p>
+          <p><strong>匹配关键词：</strong>当页面正文内容中包含列表中的关键词时，自动归入该分类。用于辅助域名匹配，例如页面中出现「API」「框架」等词时自动识别为「开发」类。每行填写一个。</p>
+          <p><strong>优先级：</strong>域名匹配的优先级高于关键词匹配。如果同时命中多个分类，按规则列表中的顺序优先。</p>
+        </div>
+        <div id="category-list" class="category-list">
+          <div class="empty-tip">加载中...</div>
+        </div>
+      </section>
+
       <!-- 使用指南 -->
       <section id="view-guide" class="view-section">
         <header class="view-header">
@@ -269,6 +299,8 @@
       </div>
     </div>
   </div>
+
+  <div id="toast-container" class="toast-container"></div>
 
   <script src="dashboard.js"></script>
 </body>

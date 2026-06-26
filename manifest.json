@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Trace（迹溯）- 浏览时光追踪",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "静默追踪你的网页浏览时光，生成时间洞察报告。所有数据本地存储，隐私优先。",
   "default_locale": "zh_CN",
   "permissions": [

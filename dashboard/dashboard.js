@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Trace Dashboard 主逻辑
  */
 
@@ -15,6 +15,7 @@
   };
   const ALL_CATEGORIES = Object.keys(CATEGORY_COLORS);
   const CAT_COLORS_ARR = ALL_CATEGORIES.map(c => CATEGORY_COLORS[c]);
+  let allCategoryNames = [...ALL_CATEGORIES]; // 动态维护所有分类名称（默认 + 自定义）
 
   // 动态生成分类颜色（预设分类固定，新分类按名称哈希生成）
   function getCategoryColor(category) {
@@ -142,6 +143,7 @@
       }
       loadSnippetsView();
     }
+    else if (view === 'categories') loadCategoriesView();
     else if (view === 'guide') loadGuideView();
   }
 
@@ -150,7 +152,14 @@
   });
 
   // ==================== 日视图 ====================
+  let currentDaySessions = [];
+  let currentDayTopDomains = [];
+  let currentDayFilterCat = null;
+
   async function loadDayView(dateStr) {
+    currentDayFilterCat = null;
+    document.getElementById('day-filter-bar').classList.add('hidden');
+
     if (dayCalendar) {
       dayCalendar.selectedDate = dateStr;
       dayCalendar.setDisplayText(dateStr);
@@ -160,6 +169,9 @@
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
       chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
     ]);
+
+    currentDaySessions = sessions || [];
+    currentDayTopDomains = stats?.topDomains || [];
 
     if (!stats || stats.totalDuration === 0) {
       document.getElementById('day-total').textContent = '0h 0m';
@@ -178,9 +190,11 @@
     const topCat = Object.entries(stats.categoryBreakdown || {}).sort((a, b) => b[1] - a[1])[0];
     document.getElementById('day-top-cat').textContent = topCat ? topCat[0] : '-';
 
-    renderDayChart(sessions);
-    renderDayDomainList(stats.topDomains || []);
+    renderDayChart(currentDaySessions);
+    renderDayDomainList(currentDayTopDomains);
   }
+
+  let lastLegendClickTime = 0;
 
   function renderDayChart(sessions) {
     destroyChart('day');
@@ -217,6 +231,21 @@
           ...CHART_OPTIONS_BASE.scales,
           x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
           y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+        },
+        plugins: {
+          legend: {
+            onClick: (evt, legendItem, legend) => {
+              const now = Date.now();
+              const isDoubleClick = (now - lastLegendClickTime < 300);
+              lastLegendClickTime = now;
+
+              if (isDoubleClick) {
+                clearDayCategoryFilter();
+              } else {
+                applyDayCategoryFilter(legendItem.text);
+              }
+            }
+          }
         }
       }
     });
@@ -253,10 +282,53 @@
     `;
   }
 
+  function applyDayCategoryFilter(cat) {
+    currentDayFilterCat = cat;
+    document.getElementById('day-filter-label').textContent = cat;
+    document.getElementById('day-filter-bar').classList.remove('hidden');
 
+    const filtered = currentDaySessions.filter(s => (s.category || '其他') === cat);
+    const domainMap = {};
+    filtered.forEach(s => {
+      domainMap[s.domain] = (domainMap[s.domain] || 0) + (s.duration || 0);
+    });
+    const list = Object.entries(domainMap)
+      .map(([domain, duration]) => ({ domain, duration, category: cat }))
+      .sort((a, b) => b.duration - a.duration);
+
+    renderDayDomainList(list);
+
+    // 同步柱状图：只显示选中分类，隐藏其他
+    const chart = chartInstances.day;
+    if (chart) {
+      chart.data.datasets.forEach(ds => {
+        ds.hidden = (ds.label !== cat);
+      });
+      chart.update();
+    }
+  }
+
+  function clearDayCategoryFilter() {
+    currentDayFilterCat = null;
+    document.getElementById('day-filter-bar').classList.add('hidden');
+    renderDayDomainList(currentDayTopDomains);
+
+    // 同步柱状图：恢复显示所有分类
+    const chart = chartInstances.day;
+    if (chart) {
+      chart.data.datasets.forEach(ds => {
+        ds.hidden = false;
+      });
+      chart.update();
+    }
+  }
 
   // ==================== 周视图 ====================
+  let currentWeekFilterCat = null;
+  let lastWeekLegendClickTime = 0;
+
   async function loadWeekView(endStr) {
+    currentWeekFilterCat = null;
     const end = new Date(endStr);
     const start = addDays(end, -6);
     if (weekCalendar) {
@@ -274,6 +346,48 @@
 
     renderWeekChart(statsList, dates);
     renderWeekPie(statsList);
+  }
+
+  function applyWeekCategoryFilter(cat) {
+    currentWeekFilterCat = cat;
+    // 同步柱状图
+    const barChart = chartInstances.week;
+    if (barChart) {
+      barChart.data.datasets.forEach(ds => {
+        ds.hidden = (ds.label !== cat);
+      });
+      barChart.update();
+    }
+    // 同步饼图
+    const pieChart = chartInstances.weekPie;
+    if (pieChart) {
+      const meta = pieChart.getDatasetMeta(0);
+      meta.data.forEach((arc, index) => {
+        arc.hidden = (pieChart.data.labels[index] !== cat);
+      });
+      pieChart.update();
+    }
+  }
+
+  function clearWeekCategoryFilter() {
+    currentWeekFilterCat = null;
+    // 恢复柱状图
+    const barChart = chartInstances.week;
+    if (barChart) {
+      barChart.data.datasets.forEach(ds => {
+        ds.hidden = false;
+      });
+      barChart.update();
+    }
+    // 恢复饼图
+    const pieChart = chartInstances.weekPie;
+    if (pieChart) {
+      const meta = pieChart.getDatasetMeta(0);
+      meta.data.forEach(arc => {
+        arc.hidden = false;
+      });
+      pieChart.update();
+    }
   }
 
   function renderWeekChart(statsList, dates) {
@@ -318,6 +432,21 @@
           ...CHART_OPTIONS_BASE.scales,
           x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
           y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+        },
+        plugins: {
+          legend: {
+            onClick: (evt, legendItem, legend) => {
+              const now = Date.now();
+              const isDoubleClick = (now - lastWeekLegendClickTime < 300);
+              lastWeekLegendClickTime = now;
+
+              if (isDoubleClick) {
+                clearWeekCategoryFilter();
+              } else {
+                applyWeekCategoryFilter(legendItem.text);
+              }
+            }
+          }
         }
       }
     });
@@ -356,7 +485,18 @@
         plugins: {
           legend: {
             position: 'right',
-            labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 }
+            labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 },
+            onClick: (evt, legendItem, legend) => {
+              const now = Date.now();
+              const isDoubleClick = (now - lastWeekLegendClickTime < 300);
+              lastWeekLegendClickTime = now;
+
+              if (isDoubleClick) {
+                clearWeekCategoryFilter();
+              } else {
+                applyWeekCategoryFilter(legendItem.text);
+              }
+            }
           }
         }
       }
@@ -386,6 +526,22 @@
     const today = formatDate(new Date());
     const { stats } = await chrome.runtime.sendMessage({ type: 'getDailyStats', date: today });
     const container = document.getElementById('domain-list-table');
+
+    // 同步分类下拉选项（默认 + 自定义）
+    try {
+      const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
+      const customCats = rules?.categories ? Object.keys(rules.categories) : [];
+      allCategoryNames = [...new Set([...Object.keys(CATEGORY_COLORS), ...customCats])];
+    } catch (e) {
+      // 忽略错误，使用已有分类
+    }
+    let datalist = document.getElementById('cat-datalist');
+    if (!datalist) {
+      datalist = document.createElement('datalist');
+      datalist.id = 'cat-datalist';
+      document.body.appendChild(datalist);
+    }
+    datalist.innerHTML = allCategoryNames.map(name => `<option value="${escapeHtml(name)}">`).join('');
 
     if (!stats || !stats.topDomains || stats.topDomains.length === 0) {
       container.innerHTML = '<span class="empty-tip">今日暂无浏览数据</span>';
@@ -432,61 +588,6 @@
       firstRow.classList.add('active');
       showDomainDetail(firstRow.dataset.domain);
     }
-
-    // 双击分类标签编辑
-    container.querySelectorAll('.cat-tag').forEach(tag => {
-      tag.addEventListener('dblclick', (e) => {
-        e.stopPropagation();
-        const row = tag.closest('.clickable');
-        if (!row) return;
-        const domain = row.dataset.domain;
-        const currentCat = tag.textContent;
-        const cell = tag.parentElement;
-
-        const input = document.createElement('input');
-        input.type = 'text';
-        input.className = 'cat-input';
-        input.value = currentCat;
-        input.setAttribute('list', 'cat-datalist');
-
-        cell.innerHTML = '';
-        cell.appendChild(input);
-        input.focus();
-        input.select();
-
-        let saved = false;
-        const save = async (newCat) => {
-          if (saved) return;
-          saved = true;
-          newCat = newCat.trim();
-          if (newCat && newCat !== currentCat) {
-            await chrome.runtime.sendMessage({
-              type: 'updateDomainCategory',
-              data: { domain, category: newCat }
-            });
-            // 重新加载列表确保同步
-            loadDomainList();
-            // 若当前正在查看该域名详情，同步刷新
-            if (currentSelectedDomain && matchDomain(domain, currentSelectedDomain)) {
-              showDomainDetail(currentSelectedDomain);
-            }
-          } else {
-            cell.innerHTML = '';
-            cell.appendChild(tag);
-          }
-        };
-
-        input.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') save(input.value);
-          if (e.key === 'Escape') {
-            saved = true;
-            cell.innerHTML = '';
-            cell.appendChild(tag);
-          }
-        });
-        input.addEventListener('blur', () => save(input.value));
-      });
-    });
   }
 
   // 下部：展示域名详情
@@ -690,6 +791,19 @@
     return div.innerHTML;
   }
 
+  function escapeAttr(text) {
+    return text.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function showToast(message, type = 'success') {
+    const container = document.getElementById('toast-container');
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+  }
+
   function renderSnippets(snippets) {
     const container = document.getElementById('snippet-list');
     const statsBar = document.getElementById('snippet-stats-bar');
@@ -828,6 +942,11 @@
             <div class="guide-card-desc">自动追踪网页浏览时长，切换标签页即自动切分会话，无需手动打卡。AFK 智能检测，离开电脑自动暂停，数据真实可靠。</div>
           </div>
           <div class="guide-card">
+            <div class="guide-card-icon">📊</div>
+            <div class="guide-card-title">智能分类管理</div>
+            <div class="guide-card-desc">可视化分类规则编辑器，支持域名匹配（精确/后缀）和页面关键词匹配双重规则。自定义分类可拖拽调整优先级，排在前面的分类优先命中，精准归档你的浏览轨迹。</div>
+          </div>
+          <div class="guide-card">
             <div class="guide-card-icon">📖</div>
             <div class="guide-card-title">阅读深度雷达</div>
             <div class="guide-card-desc">独家追踪滚动深度、注意力纯度、深度阅读次数，量化你的真实阅读投入。在域名详情页查看任意网站的历史阅读质量趋势。</div>
@@ -838,9 +957,14 @@
             <div class="guide-card-desc">选中文字并复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词，构建你的个人知识库。支持按日期/关键词筛选和 CSV 导出。</div>
           </div>
           <div class="guide-card">
+            <div class="guide-card-icon">🔄</div>
+            <div class="guide-card-title">数据闭环</div>
+            <div class="guide-card-desc">支持 JSON 全量导出与导入，数据完全自主可控。随时备份浏览历史，更换设备或浏览器时可一键恢复，灵感碎片还支持 CSV 导出便于二次加工。</div>
+          </div>
+          <div class="guide-card">
             <div class="guide-card-icon">🛡️</div>
             <div class="guide-card-title">隐私优先</div>
-            <div class="guide-card-desc">所有数据本地存储（IndexedDB），不上传任何服务器。自动排除银行、支付、支付宝、微信支付等敏感页面，数据完全自主可控。</div>
+            <div class="guide-card-desc">所有数据本地存储（IndexedDB），不上传任何服务器。自动排除银行、支付、支付宝、微信支付等敏感页面，数据安全由你掌控。</div>
           </div>
         </div>
       </div>
@@ -850,19 +974,23 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">📅 日视图</div>
-            <div class="guide-item-desc">选择任意日期，查看当日总时长、访问网站数、浏览页面数，以及 24 小时分类堆叠柱状图和域名排行。点击日历图标可切换日期。</div>
+            <div class="guide-item-desc">选择任意日期，查看当日总时长、访问网站数、浏览页面数和主要分类。24 小时分类堆叠柱状图直观展示全天活跃分布，下方域名排行展示各网站停留时长与占比。单击柱状图图例中的分类，可过滤只查看该分类的域名排行；双击图例取消过滤。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📊 周视图</div>
-            <div class="guide-item-desc">查看最近 7 天的趋势对比和分类时长汇总饼图。点击柱状图可直接下钻到对应单日，快速回顾某一天的详细数据。</div>
+            <div class="guide-item-desc">查看最近 7 天的趋势对比柱状图和分类时长汇总饼图。点击柱状图可直接下钻到对应单日。单击任意一张图表的图例分类，两张图表会同步联动过滤，只显示该分类的数据；双击图例恢复全部分类展示。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🌐 域名详情</div>
-            <div class="guide-item-desc">搜索或点击任意域名，查看近 30 天访问趋势、阅读质量指标（平均阅读深度 / 注意力纯度 / 深度阅读次数），以及内容摘要时间线。双击分类标签可自定义分类。</div>
+            <div class="guide-item-desc">展示今日访问域名列表及排名，点击任意域名可查看累计时长、访问次数、平均停留等核心指标，以及阅读深度雷达（平均阅读深度 / 注意力纯度 / 深度阅读次数）和近 30 天趋势图。下方内容摘要时间线记录该域名下的所有灵感碎片。域名分类由「分类管理」页面自动根据规则匹配。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🏷️ 分类管理</div>
+            <div class="guide-item-desc">可视化编辑网站分类规则。每个分类支持配置「匹配域名」（精确匹配或后缀匹配，如 .github.com 匹配所有子域名）和「匹配关键词」（页面正文中包含即命中）。列表从上到下即为匹配优先级，可拖动卡片左侧手柄调整顺序。保存后自动重新分类近 7 天的历史数据。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">💡 灵感碎片</div>
-            <div class="guide-item-desc">按关键词或日期筛选已保存的灵感碎片，支持复制内容、打开原页面、删除管理。点击"导出 CSV"可将当前筛选结果导出为表格文件，方便二次使用。</div>
+            <div class="guide-item-desc">按关键词或日期筛选已保存的灵感碎片，支持复制内容、打开原页面、删除管理。点击「导出 CSV」可将当前筛选结果导出为表格文件，方便在 Excel / Notion 等工具中二次使用。</div>
           </div>
         </div>
       </div>
@@ -872,16 +1000,309 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">🔌 数据采集开关</div>
-            <div class="guide-item-desc">在 Popup 设置面板中，可独立控制四项功能：总追踪开关、Badge 时长显示、阅读深度采集、灵感捕手。随时按需开启或关闭。</div>
+            <div class="guide-item-desc">点击浏览器工具栏的 Trace 图标打开 Popup 面板，在设置页可独立控制四项功能：总追踪开关、Badge 时长显示、阅读深度采集、灵感捕手。随时按需开启或关闭。</div>
           </div>
           <div class="guide-item">
-            <div class="guide-item-title">📤 数据导出与清除</div>
-            <div class="guide-item-desc">侧边栏提供"导出数据"（JSON 全量备份）和"清除数据"功能。灵感碎片视图还支持导出 CSV 格式，便于在 Excel / Notion 等工具中二次处理。</div>
+            <div class="guide-item-title">📤📥 数据导入与导出</div>
+            <div class="guide-item-desc">Dashboard 侧边栏提供「导出数据」（JSON 全量备份）和「导入数据」功能，形成完整的数据闭环。灵感碎片视图还支持导出 CSV 格式，便于在 Excel / Notion 等工具中二次处理。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🎨 主题色</div>
+            <div class="guide-item-desc">在 Popup 设置面板中可自定义 Badge 背景色，选择你喜欢的主题颜色，让扩展图标与浏览器风格保持一致。</div>
           </div>
         </div>
       </div>
     `;
   }
+
+  // ==================== 分类管理 ====================
+  let currentCategoryRules = { categories: {} };
+
+  async function loadCategoriesView() {
+    try {
+      const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
+      currentCategoryRules = rules || { categories: {} };
+      // 同步更新全局分类名称列表
+      const customCats = Object.keys(currentCategoryRules.categories || {});
+      allCategoryNames = [...new Set([...Object.keys(CATEGORY_COLORS), ...customCats])];
+      renderCategoryList();
+    } catch (err) {
+      console.error('[Trace Dashboard] loadCategoriesView error:', err);
+      document.getElementById('category-list').innerHTML = '<div class="empty-tip">加载失败，请刷新重试</div>';
+    }
+  }
+
+  function renderCategoryList() {
+    const container = document.getElementById('category-list');
+    const categories = currentCategoryRules.categories || {};
+    const entries = Object.entries(categories);
+
+    if (entries.length === 0) {
+      container.innerHTML = `
+        <div class="empty-tip">暂无自定义分类规则</div>
+        <div class="empty-hint-sub" style="text-align:center;margin-top:16px;color:rgba(148,163,184,0.6)">
+          点击右上角「新建分类」添加自定义分类。
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = entries.map(([name, rule], index) => {
+      const domains = (rule.domains || []).join('\n');
+      const keywords = (rule.keywords || []).join('\n');
+      const domainCount = (rule.domains || []).length;
+      const keywordCount = (rule.keywords || []).length;
+      return `
+        <div class="category-card" data-name="${escapeAttr(name)}" data-index="${index}" draggable="true">
+          <div class="drag-handle" title="拖动调整优先级">⋮⋮</div>
+          <div class="category-view">
+            <div class="category-view-header">
+              <span class="category-view-name">${escapeHtml(name)}</span>
+              <span class="category-view-meta">${domainCount} 个域名 · ${keywordCount} 个关键词</span>
+              <div class="category-view-actions">
+                <button class="btn-edit-cat btn-secondary">编辑</button>
+                <button class="btn-delete-cat btn-danger">删除</button>
+              </div>
+            </div>
+          </div>
+          <div class="category-edit hidden">
+            <div class="category-header">
+              <input type="text" class="cat-name-input" value="${escapeAttr(name)}" placeholder="分类名称">
+              <button class="btn-save-cat btn-primary">保存</button>
+              <button class="btn-cancel-cat btn-secondary">取消</button>
+            </div>
+            <div class="category-body">
+              <div class="category-field">
+                <label>匹配域名（每行一个，支持后缀匹配如 .github.com）</label>
+                <textarea class="cat-domains-input" rows="4" placeholder="example.com\n.github.com">${escapeHtml(domains)}</textarea>
+              </div>
+              <div class="category-field">
+                <label>匹配关键词（每行一个，页面正文中包含即命中该分类）</label>
+                <textarea class="cat-keywords-input" rows="3" placeholder="关键词1\n关键词2">${escapeHtml(keywords)}</textarea>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    initCategoryDragAndDrop();
+  }
+
+  let dragSrcIndex = -1;
+
+  function initCategoryDragAndDrop() {
+    const container = document.getElementById('category-list');
+    const cards = container.querySelectorAll('.category-card');
+
+    cards.forEach(card => {
+      card.addEventListener('dragstart', (e) => {
+        const editEl = card.querySelector('.category-edit');
+        if (editEl && !editEl.classList.contains('hidden')) {
+          e.preventDefault();
+          return;
+        }
+        dragSrcIndex = parseInt(card.dataset.index);
+        card.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+      });
+
+      card.addEventListener('dragend', () => {
+        card.classList.remove('dragging');
+        container.querySelectorAll('.category-card').forEach(c => {
+          c.classList.remove('drag-over-top', 'drag-over-bottom');
+        });
+        dragSrcIndex = -1;
+      });
+
+      card.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        if (dragSrcIndex === -1) return;
+
+        const targetCard = e.target.closest('.category-card');
+        if (!targetCard || targetCard === card) return;
+
+        const rect = targetCard.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        targetCard.classList.remove('drag-over-top', 'drag-over-bottom');
+        if (e.clientY < midY) {
+          targetCard.classList.add('drag-over-top');
+        } else {
+          targetCard.classList.add('drag-over-bottom');
+        }
+      });
+
+      card.addEventListener('dragleave', () => {
+        card.classList.remove('drag-over-top', 'drag-over-bottom');
+      });
+
+      card.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        if (dragSrcIndex === -1) return;
+
+        const targetCard = e.target.closest('.category-card');
+        if (!targetCard) return;
+
+        const targetIndex = parseInt(targetCard.dataset.index);
+        if (dragSrcIndex === targetIndex) return;
+
+        const rect = targetCard.getBoundingClientRect();
+        const midY = rect.top + rect.height / 2;
+        const insertBefore = e.clientY < midY;
+
+        await reorderCategories(dragSrcIndex, targetIndex, insertBefore);
+      });
+    });
+  }
+
+  async function reorderCategories(fromIndex, toIndex, insertBefore) {
+    const categories = currentCategoryRules.categories || {};
+    const entries = Object.entries(categories);
+    if (fromIndex < 0 || fromIndex >= entries.length || toIndex < 0 || toIndex >= entries.length) return;
+
+    const [moved] = entries.splice(fromIndex, 1);
+    let newIndex = toIndex;
+    if (fromIndex < toIndex && !insertBefore) newIndex = toIndex;
+    else if (fromIndex > toIndex && insertBefore) newIndex = toIndex;
+    else if (fromIndex < toIndex && insertBefore) newIndex = toIndex - 1;
+    else if (fromIndex > toIndex && !insertBefore) newIndex = toIndex + 1;
+
+    // 确保索引在有效范围内
+    newIndex = Math.max(0, Math.min(newIndex, entries.length));
+    entries.splice(newIndex, 0, moved);
+
+    // 重建对象以保留顺序
+    const newCategories = {};
+    entries.forEach(([name, rule]) => {
+      newCategories[name] = rule;
+    });
+    currentCategoryRules.categories = newCategories;
+
+    const { success } = await chrome.runtime.sendMessage({
+      type: 'setCategoryRules',
+      rules: currentCategoryRules
+    });
+
+    if (success) {
+      renderCategoryList();
+      showToast('优先级已更新');
+    } else {
+      showToast('更新失败', 'error');
+    }
+  }
+
+  document.getElementById('category-list').addEventListener('click', async (e) => {
+    const card = e.target.closest('.category-card');
+    if (!card) return;
+    const oldName = card.dataset.name;
+
+    // 编辑：切换到编辑模式
+    if (e.target.classList.contains('btn-edit-cat')) {
+      const viewEl = card.querySelector('.category-view');
+      const editEl = card.querySelector('.category-edit');
+      if (viewEl && editEl) {
+        viewEl.classList.add('hidden');
+        editEl.classList.remove('hidden');
+        card.querySelector('.cat-name-input').focus();
+      }
+      return;
+    }
+
+    // 取消：恢复查看模式或删除新建卡片
+    if (e.target.classList.contains('btn-cancel-cat')) {
+      if (!oldName) {
+        // 新建分类取消，直接移除
+        card.remove();
+      } else {
+        const viewEl = card.querySelector('.category-view');
+        const editEl = card.querySelector('.category-edit');
+        if (viewEl && editEl) {
+          viewEl.classList.remove('hidden');
+          editEl.classList.add('hidden');
+        }
+      }
+      return;
+    }
+
+    if (e.target.classList.contains('btn-save-cat')) {
+      const newName = card.querySelector('.cat-name-input').value.trim();
+      const domainsText = card.querySelector('.cat-domains-input').value;
+      const keywordsText = card.querySelector('.cat-keywords-input').value;
+
+      if (!newName) {
+        showToast('分类名称不能为空', 'error');
+        return;
+      }
+
+      const domains = domainsText.split('\n').map(s => s.trim()).filter(Boolean);
+      const keywords = keywordsText.split('\n').map(s => s.trim()).filter(Boolean);
+
+      // 删除旧名称（如果名称变更）
+      if (oldName && oldName !== newName) {
+        delete currentCategoryRules.categories[oldName];
+      }
+      currentCategoryRules.categories[newName] = { domains, keywords };
+
+      const { success } = await chrome.runtime.sendMessage({
+        type: 'setCategoryRules',
+        rules: currentCategoryRules
+      });
+
+      if (success) {
+        card.dataset.name = newName;
+        renderCategoryList();
+        showToast('保存成功');
+      } else {
+        showToast('保存失败', 'error');
+      }
+    }
+
+    if (e.target.classList.contains('btn-delete-cat')) {
+      if (!confirm(`确定要删除分类「${oldName}」吗？`)) return;
+      delete currentCategoryRules.categories[oldName];
+      const { success } = await chrome.runtime.sendMessage({
+        type: 'setCategoryRules',
+        rules: currentCategoryRules
+      });
+      if (success) {
+        loadCategoriesView();
+        showToast('删除成功');
+      } else {
+        showToast('删除失败', 'error');
+      }
+    }
+  });
+
+  document.getElementById('btn-add-category').addEventListener('click', () => {
+    const container = document.getElementById('category-list');
+    container.querySelectorAll('.empty-tip, .empty-hint-sub').forEach(el => el.remove());
+
+    const newCard = document.createElement('div');
+    newCard.className = 'category-card';
+    newCard.dataset.name = '';
+    newCard.innerHTML = `
+      <div class="category-edit">
+        <div class="category-header">
+          <input type="text" class="cat-name-input" value="" placeholder="新分类名称">
+          <button class="btn-save-cat btn-primary">保存</button>
+          <button class="btn-cancel-cat btn-secondary">取消</button>
+        </div>
+        <div class="category-body">
+          <div class="category-field">
+            <label>匹配域名（每行一个，支持后缀匹配如 .github.com）</label>
+            <textarea class="cat-domains-input" rows="4" placeholder="example.com\n.github.com"></textarea>
+          </div>
+          <div class="category-field">
+            <label>匹配关键词（每行一个，页面正文中包含即命中该分类）</label>
+            <textarea class="cat-keywords-input" rows="3" placeholder="关键词1\n关键词2"></textarea>
+          </div>
+        </div>
+      </div>
+    `;
+    container.appendChild(newCard);
+    newCard.querySelector('.cat-name-input').focus();
+  });
 
   // ==================== 确认弹窗 ====================
   function showConfirmDialog(title, message) {
@@ -914,7 +1335,33 @@
     });
   }
 
-  // ==================== 导出 / 清除 ====================
+  // ==================== 导入 / 导出 / 清除 ====================
+  async function importData() {
+    const confirmed = await showConfirmDialog('导入数据', '导入将合并备份数据到当前数据库，已存在的日期数据会被累加合并。确定要继续吗？');
+    if (!confirmed) return;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const { success, error, result } = await chrome.runtime.sendMessage({ type: 'importData', data });
+        if (success) {
+          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条`);
+          location.reload();
+        } else {
+          alert('导入失败: ' + (error || '未知错误'));
+        }
+      } catch (err) {
+        alert('导入失败: ' + err.message);
+      }
+    };
+    input.click();
+  }
+
   async function exportData() {
     const confirmed = await showConfirmDialog('导出数据', '确定要导出所有浏览记录为 JSON 文件吗？');
     if (!confirmed) return;
@@ -944,6 +1391,7 @@
     }
   }
 
+  document.getElementById('btn-import').addEventListener('click', importData);
   document.getElementById('btn-export').addEventListener('click', exportData);
   document.getElementById('btn-clear').addEventListener('click', clearData);
 
@@ -1130,6 +1578,9 @@
   });
   snippetCalendar.selectedDate = currentSnippetDate;
   snippetCalendar.setDisplayText(currentSnippetDate);
+
+  // 日视图筛选清除
+  document.getElementById('day-filter-clear').addEventListener('click', clearDayCategoryFilter);
 
   // ==================== 初始化 ====================
   loadThemeColor().then(() => {

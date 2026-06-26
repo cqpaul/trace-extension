@@ -44,6 +44,7 @@
     btnSettings: document.getElementById('btn-settings'),
     btnDashboard: document.getElementById('btn-dashboard'),
     btnBack: document.getElementById('btn-back'),
+    btnImport: document.getElementById('btn-import'),
     btnExport: document.getElementById('btn-export'),
     btnClear: document.getElementById('btn-clear'),
     settingTracking: document.getElementById('setting-tracking'),
@@ -303,6 +304,30 @@
 
   // ==================== 操作 ====================
 
+  async function importData() {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.json,application/json';
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const { success, error, result } = await chrome.runtime.sendMessage({ type: 'importData', data });
+        if (success) {
+          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条`);
+          loadTodayData();
+        } else {
+          alert('导入失败: ' + (error || '未知错误'));
+        }
+      } catch (err) {
+        alert('导入失败: ' + err.message);
+      }
+    };
+    input.click();
+  }
+
   async function exportData() {
     const confirmed = confirm('确定要导出所有浏览记录为 JSON 文件吗？');
     if (!confirmed) return;
@@ -343,6 +368,7 @@
   els.btnSettings.addEventListener('click', openSettings);
   els.btnBack.addEventListener('click', closeSettings);
   els.btnDashboard.addEventListener('click', openDashboard);
+  els.btnImport.addEventListener('click', importData);
   els.btnExport.addEventListener('click', exportData);
   els.btnClear.addEventListener('click', clearAllData);
 
