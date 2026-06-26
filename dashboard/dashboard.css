@@ -93,15 +93,24 @@ body {
   background: transparent;
   border: none;
   color: rgba(148, 163, 184, 0.8);
-  font-size: 13px;
+  font-size: 14px;
   cursor: pointer;
-  padding: 6px 0;
+  padding: 6px 12px;
   text-align: left;
   transition: color 0.2s;
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .btn-text:hover { color: #fff; }
 .btn-text.danger:hover { color: #f87171; }
+
+.sidebar-footer .nav-icon {
+  width: 16px;
+  text-align: center;
+  font-size: 16px;
+}
 
 /* ==================== 主内容 ==================== */
 .main-content {

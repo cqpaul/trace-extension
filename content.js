@@ -272,6 +272,10 @@
 
   document.addEventListener('copy', async () => {
     try {
+      if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || !chrome.runtime || !chrome.runtime.id) {
+        return;
+      }
+
       const result = await chrome.storage.local.get(['captureSnippets']);
       if (result.captureSnippets !== true) {
         return;
@@ -296,6 +300,9 @@
       });
       console.log('[Trace] Snippet captured:', snippet.slice(0, 40));
     } catch (err) {
+      if (err.message && err.message.includes('Extension context invalidated')) {
+        return;
+      }
       console.error('[Trace] Snippet capture error:', err);
     }
   });
