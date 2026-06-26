@@ -326,9 +326,11 @@
   // ==================== 周视图 ====================
   let currentWeekFilterCat = null;
   let lastWeekLegendClickTime = 0;
+  let currentWeekTopDomains = [];
 
   async function loadWeekView(endStr) {
     currentWeekFilterCat = null;
+    document.getElementById('week-filter-bar').classList.add('hidden');
     const end = new Date(endStr);
     const start = addDays(end, -6);
     if (weekCalendar) {
@@ -344,12 +346,50 @@
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
     ));
 
+    // 计算统计卡片
+    let totalDuration = 0;
+    let activeDays = 0;
+    const allCategoryBreakdown = {};
+    const domainMap = {};
+
+    statsList.forEach(stats => {
+      if (!stats) return;
+      totalDuration += stats.totalDuration || 0;
+      if (stats.totalDuration > 0) activeDays++;
+      Object.entries(stats.categoryBreakdown || {}).forEach(([cat, ms]) => {
+        allCategoryBreakdown[cat] = (allCategoryBreakdown[cat] || 0) + ms;
+      });
+      (stats.topDomains || []).forEach(d => {
+        const key = d.domain;
+        if (!domainMap[key]) {
+          domainMap[key] = { duration: 0, category: d.category || '其他' };
+        }
+        domainMap[key].duration += d.duration;
+      });
+    });
+
+    const avgDuration = Math.round(totalDuration / 7);
+    const topCat = Object.entries(allCategoryBreakdown).sort((a, b) => b[1] - a[1])[0];
+
+    document.getElementById('week-total').textContent = formatDuration(totalDuration);
+    document.getElementById('week-avg').textContent = formatDuration(avgDuration);
+    document.getElementById('week-active-days').textContent = `${activeDays}/7`;
+    document.getElementById('week-top-cat').textContent = topCat ? topCat[0] : '-';
+
+    currentWeekTopDomains = Object.entries(domainMap)
+      .map(([domain, info]) => ({ domain, duration: info.duration, category: info.category }))
+      .sort((a, b) => b.duration - a.duration)
+      .slice(0, 20);
+
+    renderWeekDomainList(currentWeekTopDomains);
     renderWeekChart(statsList, dates);
     renderWeekPie(statsList);
   }
 
   function applyWeekCategoryFilter(cat) {
     currentWeekFilterCat = cat;
+    document.getElementById('week-filter-label').textContent = cat;
+    document.getElementById('week-filter-bar').classList.remove('hidden');
     // 同步柱状图
     const barChart = chartInstances.week;
     if (barChart) {
@@ -367,10 +407,14 @@
       });
       pieChart.update();
     }
+    // 同步域名排行
+    const filtered = currentWeekTopDomains.filter(d => (d.category || '其他') === cat);
+    renderWeekDomainList(filtered);
   }
 
   function clearWeekCategoryFilter() {
     currentWeekFilterCat = null;
+    document.getElementById('week-filter-bar').classList.add('hidden');
     // 恢复柱状图
     const barChart = chartInstances.week;
     if (barChart) {
@@ -388,6 +432,8 @@
       });
       pieChart.update();
     }
+    // 恢复域名排行
+    renderWeekDomainList(currentWeekTopDomains);
   }
 
   function renderWeekChart(statsList, dates) {
@@ -504,6 +550,37 @@
   }
 
 
+
+  function renderWeekDomainList(topDomains) {
+    const container = document.getElementById('week-domain-list');
+    if (!topDomains.length) {
+      container.innerHTML = '<div class="empty-tip">本周无数据</div>';
+      return;
+    }
+    const total = topDomains.reduce((s, x) => s + x.duration, 0);
+    container.innerHTML = `
+      <div class="table-row table-header">
+        <span class="table-cell-rank">排名</span>
+        <span class="table-cell-domain">域名</span>
+        <span class="table-cell-duration">时长</span>
+        <span class="table-cell-duration">占比</span>
+        <span class="table-cell-cat">分类</span>
+      </div>
+      ${topDomains.map((d, i) => {
+        const color = getCategoryColor(d.category || '其他');
+        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
+        return `
+          <div class="table-row">
+            <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+            <span class="table-cell-domain">${d.domain}</span>
+            <span class="table-cell-duration">${formatDuration(d.duration)}</span>
+            <span class="table-cell-duration">${pct}%</span>
+            <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
+          </div>
+        `;
+      }).join('')}
+    `;
+  }
 
   // ==================== 域名详情 ====================
 
@@ -1581,6 +1658,8 @@
 
   // 日视图筛选清除
   document.getElementById('day-filter-clear').addEventListener('click', clearDayCategoryFilter);
+  // 周视图筛选清除
+  document.getElementById('week-filter-clear').addEventListener('click', clearWeekCategoryFilter);
 
   // ==================== 初始化 ====================
   loadThemeColor().then(() => {

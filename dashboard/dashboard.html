@@ -141,16 +141,46 @@
             </div>
           </div>
         </header>
-        <div class="chart-card">
-          <h3>周趋势对比</h3>
-          <div class="chart-wrap">
-            <canvas id="week-chart"></canvas>
+        <div class="stats-cards">
+          <div class="stat-card">
+            <span id="week-total" class="stat-value">0h 0m</span>
+            <span class="stat-label">周总时长</span>
+          </div>
+          <div class="stat-card">
+            <span id="week-avg" class="stat-value">0h 0m</span>
+            <span class="stat-label">日均时长</span>
+          </div>
+          <div class="stat-card">
+            <span id="week-active-days" class="stat-value">0/7</span>
+            <span class="stat-label">活跃天数</span>
+          </div>
+          <div class="stat-card">
+            <span id="week-top-cat" class="stat-value">-</span>
+            <span class="stat-label">最活跃分类</span>
+          </div>
+        </div>
+        <div class="week-charts-row">
+          <div class="chart-card week-chart-bar">
+            <h3>周趋势对比</h3>
+            <div class="chart-wrap">
+              <canvas id="week-chart"></canvas>
+            </div>
+          </div>
+          <div class="chart-card week-chart-pie">
+            <h3>分类时长汇总</h3>
+            <div class="chart-wrap">
+              <canvas id="week-pie-chart"></canvas>
+            </div>
           </div>
         </div>
         <div class="chart-card">
-          <h3>分类时长汇总</h3>
-          <div class="chart-wrap">
-            <canvas id="week-pie-chart"></canvas>
+          <h3>本周域名排行</h3>
+          <div id="week-filter-bar" class="filter-bar hidden">
+            <span>当前只看「<strong id="week-filter-label"></strong>」分类</span>
+            <button id="week-filter-clear" class="btn-text">清除筛选</button>
+          </div>
+          <div id="week-domain-list" class="domain-table">
+            <!-- 动态生成 -->
           </div>
         </div>
       </section>
