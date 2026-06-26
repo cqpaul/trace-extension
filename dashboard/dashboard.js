@@ -105,8 +105,7 @@
     else if (view === 'snippets') {
       if (snippetCalendar) {
         snippetCalendar.selectedDate = currentSnippetDate;
-        const todayStr = formatDate(new Date());
-        snippetCalendar.setDisplayText(currentSnippetDate === todayStr ? '今日' : currentSnippetDate);
+        snippetCalendar.setDisplayText(currentSnippetDate);
       }
       loadSnippetsView();
     }
@@ -554,11 +553,19 @@
           <span class="depth-label">${maxDepth}%</span>
         </div>
       ` : '';
+      const url = s.url || '';
+      const displayUrl = url.length > 70 ? url.slice(0, 70) + '...' : url;
+      const urlHtml = url ? `
+        <div class="timeline-url">
+          <a href="${url}" target="_blank" rel="noopener noreferrer" title="${url}">${displayUrl}</a>
+        </div>
+      ` : '';
       return `
         <div class="timeline-item">
           <div class="timeline-time">${timeStr}</div>
           <div class="timeline-body">
             <div class="timeline-title">${s.title || s.domain}</div>
+            ${urlHtml}
             <div class="timeline-summary">${s.summary || ''}</div>
             ${(s.keywords || []).length ? `<div class="timeline-keywords">${s.keywords.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
             ${depthHtml}
@@ -1089,7 +1096,7 @@
     }
   });
   snippetCalendar.selectedDate = currentSnippetDate;
-  snippetCalendar.setDisplayText('今日');
+  snippetCalendar.setDisplayText(currentSnippetDate);
 
   // ==================== 初始化 ====================
   loadDayView(formatDate(currentDate));
