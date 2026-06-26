@@ -38,7 +38,7 @@ body {
 
 .logo-icon {
   font-size: 18px;
-  color: #3b82f6;
+  color: var(--theme-color, #3b82f6);
 }
 
 .logo-text {
@@ -429,7 +429,7 @@ body {
 }
 
 .setting-item input[type="checkbox"]:checked {
-  background: #3b82f6;
+  background: var(--theme-color, #3b82f6);
 }
 
 .setting-item input[type="checkbox"]:checked::after {
@@ -444,6 +444,16 @@ body {
   border-radius: 6px;
   font-size: 12px;
   outline: none;
+}
+
+.setting-color input[type="color"] {
+  width: 36px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
 }
 
 .setting-actions {
@@ -464,12 +474,12 @@ body {
 }
 
 .btn-secondary {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  color: var(--theme-color-light, #60a5fa);
 }
 
 .btn-secondary:hover {
-  background: rgba(59, 130, 246, 0.25);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.25);
 }
 
 .btn-danger {

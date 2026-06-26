@@ -36,7 +36,7 @@ body {
 
 .brand-icon {
   font-size: 20px;
-  color: #3b82f6;
+  color: var(--theme-color, #3b82f6);
 }
 
 .brand-text {
@@ -73,8 +73,8 @@ body {
 }
 
 .nav-item.active {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  color: var(--theme-color-light, #60a5fa);
 }
 
 .nav-icon {
@@ -179,7 +179,7 @@ body {
 }
 
 .custom-date-trigger:hover {
-  border-color: rgba(59, 130, 246, 0.4);
+  border-color: rgba(var(--theme-color-rgb, 59, 130, 246), 0.4);
   background: rgba(15, 23, 42, 0.8);
 }
 
@@ -231,7 +231,7 @@ body {
 }
 
 .cal-nav:hover {
-  background: rgba(59, 130, 246, 0.2);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
   color: #fff;
 }
 
@@ -275,8 +275,8 @@ body {
 }
 
 .cal-day:hover {
-  background: rgba(59, 130, 246, 0.15);
-  border-color: rgba(59, 130, 246, 0.3);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  border-color: rgba(var(--theme-color-rgb, 59, 130, 246), 0.3);
 }
 
 .cal-day.other-month {
@@ -290,25 +290,25 @@ body {
 }
 
 .cal-day.today {
-  border-color: rgba(59, 130, 246, 0.5);
-  color: #60a5fa;
+  border-color: rgba(var(--theme-color-rgb, 59, 130, 246), 0.5);
+  color: var(--theme-color-light, #60a5fa);
   font-weight: 600;
 }
 
 .cal-day.selected {
-  background: #3b82f6;
+  background: var(--theme-color, #3b82f6);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+  box-shadow: 0 2px 8px rgba(var(--theme-color-rgb, 59, 130, 246), 0.35);
 }
 
 .cal-day.selected:hover {
-  background: #2563eb;
+  background: var(--theme-color-dark, #2563eb);
 }
 
 /* 周视图整周高亮 */
 .cal-day.week-hover {
-  background: rgba(59, 130, 246, 0.12);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
   border-radius: 0;
 }
 
@@ -388,7 +388,7 @@ body {
 }
 
 .suggest-list li:hover {
-  background: rgba(59, 130, 246, 0.15);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
 }
 
 /* 热门域名快速入口 */
@@ -414,8 +414,8 @@ body {
 }
 
 .hot-domain-chip:hover {
-  background: rgba(59, 130, 246, 0.15);
-  border-color: rgba(59, 130, 246, 0.3);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  border-color: rgba(var(--theme-color-rgb, 59, 130, 246), 0.3);
 }
 
 .hot-domain-chip .chip-dot {
@@ -431,7 +431,7 @@ body {
 }
 
 .btn-primary {
-  background: #3b82f6;
+  background: var(--theme-color, #3b82f6);
   border: none;
   color: #fff;
   padding: 8px 18px;
@@ -441,7 +441,7 @@ body {
   transition: background 0.2s;
 }
 
-.btn-primary:hover { background: #2563eb; }
+.btn-primary:hover { background: var(--theme-color-dark, #2563eb); }
 
 /* ==================== 统计卡片 ==================== */
 .stats-cards {
@@ -485,8 +485,8 @@ body {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: rgba(59, 130, 246, 0.2);
-  color: #60a5fa;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
+  color: var(--theme-color-light, #60a5fa);
   font-size: 10px;
   font-weight: 700;
   margin-left: 4px;
@@ -604,7 +604,7 @@ body {
 
 .cat-input {
   background: #1e293b;
-  border: 1px solid rgba(59, 130, 246, 0.4);
+  border: 1px solid rgba(var(--theme-color-rgb, 59, 130, 246), 0.4);
   border-radius: 6px;
   color: rgba(255, 255, 255, 0.9);
   font-size: 12px;
@@ -614,8 +614,8 @@ body {
 }
 
 .cat-input:focus {
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+  border-color: var(--theme-color, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
 }
 
 /* 域名列表可点击行 */
@@ -624,12 +624,12 @@ body {
 }
 
 .domain-table .table-row.clickable:hover {
-  background: rgba(59, 130, 246, 0.08);
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.08);
 }
 
 .domain-table .table-row.active {
-  background: rgba(59, 130, 246, 0.12);
-  border-left: 3px solid #3b82f6;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
+  border-left: 3px solid var(--theme-color, #3b82f6);
 }
 
 /* 域名列表固定高度 + 滚动 */
@@ -773,8 +773,8 @@ body {
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  color: var(--theme-color-light, #60a5fa);
 }
 
 .snippet-actions {
@@ -837,7 +837,7 @@ body {
   padding: 14px;
   background: rgba(255, 255, 255, 0.03);
   border-radius: 12px;
-  border-left: 3px solid #3b82f6;
+  border-left: 3px solid var(--theme-color, #3b82f6);
 }
 
 .timeline-time {
@@ -875,8 +875,8 @@ body {
   font-size: 11px;
   padding: 2px 8px;
   border-radius: 4px;
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  color: var(--theme-color-light, #60a5fa);
 }
 
 .timeline-url {
@@ -886,7 +886,7 @@ body {
 }
 
 .timeline-url a {
-  color: #60a5fa;
+  color: var(--theme-color-light, #60a5fa);
   text-decoration: none;
   word-break: break-all;
 }

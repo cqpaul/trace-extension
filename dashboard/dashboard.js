@@ -27,6 +27,39 @@
     return `hsl(${hue}, 40%, 55%)`;
   }
 
+  function hexToRgb(hex) {
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '59, 130, 246';
+  }
+
+  function adjustColor(hex, amount) {
+    const num = parseInt(hex.replace('#', ''), 16);
+    const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+    const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+    const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+    return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+  }
+
+  function applyThemeColor(color) {
+    const root = document.documentElement;
+    root.style.setProperty('--theme-color', color);
+    root.style.setProperty('--theme-color-light', adjustColor(color, 40));
+    root.style.setProperty('--theme-color-dark', adjustColor(color, -30));
+    root.style.setProperty('--theme-color-rgb', hexToRgb(color));
+  }
+
+  async function loadThemeColor() {
+    try {
+      const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
+      const color = themeColor || '#3b82f6';
+      applyThemeColor(color);
+      return color;
+    } catch (err) {
+      console.error('[Trace Dashboard] Load theme color failed:', err);
+      return '#3b82f6';
+    }
+  }
+
   const CHART_OPTIONS_BASE = {
     responsive: true,
     maintainAspectRatio: false,
@@ -526,8 +559,8 @@
         datasets: [{
           label: '停留时长（分钟）',
           data,
-          borderColor: '#3b82f6',
-          backgroundColor: 'rgba(59,130,246,0.15)',
+          borderColor: getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#3b82f6',
+          backgroundColor: `rgba(${getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '59,130,246'},0.15)`,
           fill: true,
           tension: 0.4,
           pointRadius: 3,
@@ -1099,6 +1132,8 @@
   snippetCalendar.setDisplayText(currentSnippetDate);
 
   // ==================== 初始化 ====================
-  loadDayView(formatDate(currentDate));
+  loadThemeColor().then(() => {
+    loadDayView(formatDate(currentDate));
+  });
 
 })();

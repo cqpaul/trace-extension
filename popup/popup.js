@@ -52,10 +52,32 @@
     metricReading: document.getElementById('metric-reading'),
     metricSnippets: document.getElementById('metric-snippets'),
     settingReadingDepth: document.getElementById('setting-reading-depth'),
-    settingSnippets: document.getElementById('setting-snippets')
+    settingSnippets: document.getElementById('setting-snippets'),
+    settingThemeColor: document.getElementById('setting-theme-color')
   };
 
   // ==================== 工具函数 ====================
+
+  function hexToRgb(hex) {
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '59, 130, 246';
+  }
+
+  function adjustColor(hex, amount) {
+    const num = parseInt(hex.replace('#', ''), 16);
+    const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+    const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+    const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+    return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+  }
+
+  function applyThemeColor(color) {
+    const root = document.documentElement;
+    root.style.setProperty('--theme-color', color);
+    root.style.setProperty('--theme-color-light', adjustColor(color, 40));
+    root.style.setProperty('--theme-color-dark', adjustColor(color, -30));
+    root.style.setProperty('--theme-color-rgb', hexToRgb(color));
+  }
 
   function formatDuration(ms) {
     const seconds = Math.round(ms / 1000);
@@ -248,11 +270,15 @@
       const { value: badge } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'showBadge' });
       const { value: readingDepth } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureReadingDepth' });
       const { value: snippets } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureSnippets' });
+      const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
 
+      const color = themeColor || '#3b82f6';
       els.settingTracking.checked = tracking !== false;
       els.settingBadge.checked = badge !== false;
       els.settingReadingDepth.checked = readingDepth !== false;
       els.settingSnippets.checked = snippets === true;
+      els.settingThemeColor.value = color;
+      applyThemeColor(color);
     } catch (err) {
       console.error('[Trace Popup] Settings load failed:', err);
     }
@@ -324,6 +350,11 @@
   els.settingBadge.addEventListener('change', e => saveSetting('showBadge', e.target.checked));
   els.settingReadingDepth.addEventListener('change', e => saveSetting('captureReadingDepth', e.target.checked));
   els.settingSnippets.addEventListener('change', e => saveSetting('captureSnippets', e.target.checked));
+  els.settingThemeColor.addEventListener('input', e => {
+    const color = e.target.value;
+    applyThemeColor(color);
+    saveSetting('themeColor', color);
+  });
 
   // ==================== 初始化 ====================
   loadTodayData();

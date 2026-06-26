@@ -126,8 +126,11 @@ async function updateBadge() {
       } else {
         badgeText = `${mins}m`;
       }
+      const themeColor = await new Promise(resolve => {
+        chrome.storage.local.get(['themeColor'], r => resolve(r.themeColor || '#3b82f6'));
+      });
       chrome.action.setBadgeText({ text: badgeText });
-      chrome.action.setBadgeBackgroundColor({ color: '#3b82f6' });
+      chrome.action.setBadgeBackgroundColor({ color: themeColor });
     } else {
       chrome.action.setBadgeText({ text: '' });
     }
@@ -811,10 +814,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
-        if (['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth'].includes(key)) {
+        if (['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeColor'].includes(key)) {
           await chrome.storage.local.set({ [key]: value });
         }
-        if (key === 'showBadge') {
+        if (key === 'showBadge' || key === 'themeColor') {
           await updateBadge();
         }
         sendResponse({ success: true });
