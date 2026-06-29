@@ -9,6 +9,7 @@ const DB_VERSION = 2;
 const MIN_RECORD_DURATION = 5000;      // 最小记录单元：5秒
 const AFK_THRESHOLD_SECONDS = 180;     // AFK阈值：3分钟
 const AFK_CHECK_INTERVAL_MINUTES = 1;  // AFK检测间隔：1分钟
+const MAX_SESSION_DURATION_MS = 12 * 3600 * 1000; // 最大单会话时长：12小时（防止Service Worker休眠导致的僵尸会话）
 
 // ==================== IndexedDB 初始化 ====================
 function initDB() {
@@ -340,6 +341,18 @@ async function endCurrentSession(reason) {
   const endTime = Date.now();
   const duration = endTime - currentSession.startTime;
 
+  // 立即移除 currentSession，防止 Service Worker 终止后重复计算
+  await chrome.storage.session.remove('currentSession');
+
+  // 过滤异常超长的会话（Service Worker 休眠期间产生的僵尸会话）
+  if (duration > MAX_SESSION_DURATION_MS) {
+    console.log(`[Trace] Session dropped (${reason}): ${currentSession.domain}, duration too long (${Math.round(duration / 3600000)}h)`);
+    if (currentSession.id != null) {
+      await deleteSession(currentSession.id);
+    }
+    return;
+  }
+
   if (duration >= MIN_RECORD_DURATION) {
     const readingFields = {
       scrollDepth: currentSession.scrollDepth ?? 0,
@@ -373,8 +386,6 @@ async function endCurrentSession(reason) {
     await deleteSession(currentSession.id);
     console.log(`[Trace] Session dropped (${reason}): ${currentSession.domain}, too short (${Math.round(duration / 1000)}s)`);
   }
-
-  await chrome.storage.session.remove('currentSession');
 }
 
 /**
@@ -574,6 +585,7 @@ async function recalculateDailyStats(date) {
 
   sessions.forEach(s => {
     if (!s.duration || s.duration <= 0) return;
+    if (s.duration > MAX_SESSION_DURATION_MS) return; // 过滤异常超长会话
     stats.totalDuration += s.duration;
     stats.pageCount++;
     domainSet.add(s.domain);

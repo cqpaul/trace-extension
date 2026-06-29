@@ -246,6 +246,14 @@
                 applyDayCategoryFilter(legendItem.text);
               }
             }
+          },
+          tooltip: {
+            ...CHART_OPTIONS_BASE.plugins.tooltip,
+            callbacks: {
+              label: function(context) {
+                return context.dataset.label + ': ' + context.parsed.y + ' Min';
+              }
+            }
           }
         }
       }
@@ -491,6 +499,14 @@
                 clearWeekCategoryFilter();
               } else {
                 applyWeekCategoryFilter(legendItem.text);
+              }
+            }
+          },
+          tooltip: {
+            ...CHART_OPTIONS_BASE.plugins.tooltip,
+            callbacks: {
+              label: function(context) {
+                return context.dataset.label + ': ' + context.parsed.y + ' Min';
               }
             }
           }
@@ -746,7 +762,20 @@
           pointHoverRadius: 6
         }]
       },
-      options: CHART_OPTIONS_BASE
+      options: {
+        ...CHART_OPTIONS_BASE,
+        plugins: {
+          ...CHART_OPTIONS_BASE.plugins,
+          tooltip: {
+            ...CHART_OPTIONS_BASE.plugins.tooltip,
+            callbacks: {
+              label: function(context) {
+                return context.dataset.label + ': ' + context.parsed.y + ' Min';
+              }
+            }
+          }
+        }
+      }
     });
   }
 
