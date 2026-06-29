@@ -54,6 +54,13 @@ function getDateString(timestamp) {
   return new Date(timestamp).toISOString().split('T')[0];
 }
 
+function normalizeCategory(cat) {
+  if (!cat) return '其他';
+  cat = String(cat).trim();
+  if (!cat || cat === '其它') return '其他';
+  return cat;
+}
+
 // ==================== 今日统计数据缓存 ====================
 let todayStatsCache = null;
 let todayStatsCacheTime = 0;
@@ -76,7 +83,7 @@ async function getUncategorizedDomains() {
 
   const uncategorizedDomains = new Set();
   for (const session of sessions) {
-    if (session.category === '其他' || !session.category) {
+    if (normalizeCategory(session.category) === '其他') {
       uncategorizedDomains.add(session.domain);
     }
   }
@@ -419,7 +426,7 @@ async function startSession(tabId, url, title, favicon) {
     duration: 0,
     summary: '',
     keywords: [],
-    category: lastCategory || classify(getDomain(url)) || '其他'
+    category: normalizeCategory(lastCategory) || classify(getDomain(url)) || '其他'
   };
 
   try {
@@ -516,18 +523,18 @@ async function updateDailyStats(session) {
       const existing = stats.topDomains.find(d => d.domain === session.domain);
       if (existing) {
         existing.duration += session.duration;
-        existing.category = session.category || existing.category;
+        existing.category = normalizeCategory(session.category) || existing.category;
       } else {
         stats.topDomains.push({
           domain: session.domain,
           duration: session.duration,
-          category: session.category || '其他'
+          category: normalizeCategory(session.category)
         });
         stats.domainCount = stats.topDomains.length;
       }
 
       // 更新分类统计
-      const cat = session.category || '其他';
+      const cat = normalizeCategory(session.category);
       stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + session.duration;
 
       // 更新小时分布（存秒数）
@@ -590,7 +597,7 @@ async function recalculateDailyStats(date) {
     stats.pageCount++;
     domainSet.add(s.domain);
 
-    const cat = s.category || '其他';
+    const cat = normalizeCategory(s.category);
     stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + s.duration;
 
     domainMap[s.domain] = (domainMap[s.domain] || 0) + s.duration;
@@ -606,7 +613,7 @@ async function recalculateDailyStats(date) {
       return {
         domain,
         duration,
-        category: representative ? (representative.category || '其他') : '其他'
+        category: representative ? normalizeCategory(representative.category) : '其他'
       };
     })
     .sort((a, b) => b.duration - a.duration)
@@ -629,7 +636,7 @@ async function recalculateDailyStats(date) {
  * 更新已有 session 的内容摘要（由 content script 回调）
  */
 async function enrichSession(domain, url, summary, keywords, pageType, fallbackCategory) {
-  const autoCategory = classify(domain) || fallbackCategory || '其他';
+  const autoCategory = normalizeCategory(classify(domain) || fallbackCategory || '其他');
   const db = await initDB();
   const today = getDateString(Date.now());
 
@@ -783,7 +790,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           const sessions = req.result || [];
           const affectedDates = new Set();
           sessions.forEach(s => {
-            s.category = category;
+            s.category = normalizeCategory(category);
             store.put(s);
             if (s.date) affectedDates.add(s.date);
           });

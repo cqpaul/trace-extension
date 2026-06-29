@@ -28,6 +28,13 @@
     return `hsl(${hue}, 40%, 55%)`;
   }
 
+  function normalizeCategory(cat) {
+    if (!cat) return '其他';
+    cat = String(cat).trim();
+    if (!cat || cat === '其它') return '其他';
+    return cat;
+  }
+
   function hexToRgb(hex) {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '59, 130, 246';
@@ -205,7 +212,7 @@
     const hourlyByCat = {};
     (sessions || []).forEach(s => {
       const h = new Date(s.startTime).getHours();
-      const cat = s.category || '其他';
+      const cat = normalizeCategory(s.category);
       const mins = Math.round((s.duration || 0) / 60000);
       if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
       hourlyByCat[cat][h] += mins;
@@ -454,8 +461,9 @@
     statsList.forEach((stats, idx) => {
       if (!stats) return;
       Object.entries(stats.categoryBreakdown || {}).forEach(([cat, ms]) => {
-        if (!dailyByCat[cat]) dailyByCat[cat] = new Array(7).fill(0);
-        dailyByCat[cat][idx] += Math.round(ms / 60000);
+        const normalizedCat = normalizeCategory(cat);
+        if (!dailyByCat[normalizedCat]) dailyByCat[normalizedCat] = new Array(7).fill(0);
+        dailyByCat[normalizedCat][idx] += Math.round(ms / 60000);
       });
     });
 
@@ -1131,6 +1139,10 @@
     try {
       const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
       currentCategoryRules = rules || { categories: {} };
+      // 确保「其他」兜底分类始终存在
+      if (!currentCategoryRules.categories['其他']) {
+        currentCategoryRules.categories['其他'] = { domains: [] };
+      }
       // 同步更新全局分类名称列表
       const customCats = Object.keys(currentCategoryRules.categories || {});
       allCategoryNames = [...new Set([...Object.keys(CATEGORY_COLORS), ...customCats])];
@@ -1176,7 +1188,7 @@
               </div>
               <div class="category-view-actions">
                 <button class="btn-icon btn-edit-cat" title="编辑">✏️</button>
-                <button class="btn-icon btn-delete-cat" title="删除">🗑</button>
+                ${name === '其他' ? '' : '<button class="btn-icon btn-delete-cat" title="删除">🗑</button>'}
               </div>
             </div>
           </div>
@@ -1345,7 +1357,20 @@
         return;
       }
 
+      if (oldName === '其他' && newName !== '其他') {
+        showToast('系统默认分类「其他」不可改名', 'error');
+        return;
+      }
+
       const domains = domainsText.split('\n').map(s => s.trim()).filter(Boolean);
+
+      // 去重：从其他分类中移除即将归入本分类的域名，确保一个域名只属于一个分类
+      for (const [catName, rule] of Object.entries(currentCategoryRules.categories || {})) {
+        if (catName === newName) continue;
+        if (rule.domains) {
+          rule.domains = rule.domains.filter(d => !domains.includes(d));
+        }
+      }
 
       // 删除旧名称（如果名称变更）
       if (oldName && oldName !== newName) {
@@ -1368,6 +1393,7 @@
     }
 
     if (e.target.classList.contains('btn-delete-cat')) {
+      if (oldName === '其他') { showToast('系统默认分类「其他」不可删除', 'error'); return; }
       if (!confirm(`确定要删除分类「${oldName}」吗？`)) return;
       delete currentCategoryRules.categories[oldName];
       const { success } = await chrome.runtime.sendMessage({
@@ -1429,7 +1455,7 @@
         return;
       }
 
-      const prompt = '请对以下浏览域名进行自动分类。\\n\\n现有分类：\\n' + categories.map(c => `- ${c}`).join('\\n') + `\\n\\n未分类域名（共 ${domains.length} 个）：\\n` + domains.map(d => `- ${d}`).join('\\n') + `\\n\\n请根据域名的内容和用途，将每个域名归入最合适的现有分类。只返回纯 JSON 对象，不要 Markdown 代码块，不要其他说明文字。格式如下：\\n{\\n  \\"分类名1\\": [\\"domain1.com\\", \\"domain2.com\\"],\\n  \\"分类名2\\": [\\"domain3.com\\"]\\n}\\n无法确定的域名可以不包含在结果中，或归入\\"其他\\"。`;
+      const prompt = '请对以下浏览域名进行自动分类。\\n\\n现有分类：\\n' + categories.map(c => c === '其他' ? `- ${c}（兜底分类，所有无法明确归入上方分类的域名必须放入此类，不允许省略）` : `- ${c}`).join('\\n') + `\\n\\n未分类域名（共 ${domains.length} 个）：\\n` + domains.map(d => `- ${d}`).join('\\n') + `\\n\\n请根据域名的内容和用途，将每个域名归入最合适的现有分类。只返回纯 JSON 对象，不要 Markdown 代码块，不要其他说明文字。格式如下：\\n{\\n  \\"分类名1\\": [\\"domain1.com\\", \\"domain2.com\\"],\\n  \\"分类名2\\": [\\"domain3.com\\"],\\n  \\"其他\\": [\\"domain4.com\\", \\"domain5.com\\"]\\n}\\n重要：每个域名都必须被归入某个分类，不允许遗漏；无法确定的域名一律归入「其他」分类。`;
 
       showToast(`正在对 ${domains.length} 个域名进行 AI 分类...`, 'info');
       const resultText = await callAIOnce([{ role: 'user', content: prompt }], { maxTokens: 4096, temperature: 0.3 });
@@ -1447,17 +1473,40 @@
       }
 
       let assignedCount = 0;
+      const assignedDomains = new Set();
       for (const [catName, domainList] of Object.entries(result)) {
         if (!currentCategoryRules.categories[catName]) continue;
         const rule = currentCategoryRules.categories[catName];
         const existingDomains = new Set(rule.domains || []);
         for (const d of domainList) {
           if (typeof d === 'string' && d.trim()) {
-            existingDomains.add(d.trim());
+            const domain = d.trim();
+            // 去重：从其他分类中移除该域名，确保唯一归属
+            for (const [otherCat, otherRule] of Object.entries(currentCategoryRules.categories || {})) {
+              if (otherCat === catName) continue;
+              if (otherRule.domains) {
+                otherRule.domains = otherRule.domains.filter(x => x !== domain);
+              }
+            }
+            existingDomains.add(domain);
+            assignedDomains.add(domain);
             assignedCount++;
           }
         }
         rule.domains = Array.from(existingDomains);
+      }
+
+      // 将未被AI分类的域名兜底到「其他」
+      for (const d of domains) {
+        if (!assignedDomains.has(d)) {
+          const otherRule = currentCategoryRules.categories['其他'];
+          const otherDomains = new Set(otherRule.domains || []);
+          if (!otherDomains.has(d)) {
+            otherDomains.add(d);
+            otherRule.domains = Array.from(otherDomains);
+            assignedCount++;
+          }
+        }
       }
 
       const { success } = await chrome.runtime.sendMessage({
