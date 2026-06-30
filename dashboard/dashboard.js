@@ -186,6 +186,7 @@
     }
     else if (view === 'categories') loadCategoriesView();
     else if (view === 'ai') loadAiConfigView();
+    else if (view === 'graph') loadGraphView();
     else if (view === 'guide') loadGuideView();
   }
 
@@ -1733,6 +1734,24 @@
   snippetCalendar.selectedDate = currentSnippetDate;
   snippetCalendar.setDisplayText(currentSnippetDate);
 
+  // 知识图谱日历
+  let currentGraphDate = formatDate(new Date());
+  let graphCalendar = new CalendarPicker({
+    triggerId: 'graph-date-trigger',
+    popupId: 'graph-calendar-popup',
+    prevId: 'graph-cal-prev',
+    nextId: 'graph-cal-next',
+    titleId: 'graph-cal-title',
+    daysId: 'graph-cal-days',
+    onSelect: (dateStr) => {
+      currentGraphDate = dateStr;
+      graphCalendar.setDisplayText('最近7天');
+      loadGraphView();
+    }
+  });
+  graphCalendar.selectedDate = currentGraphDate;
+  graphCalendar.setDisplayText('最近7天');
+
   // 日视图筛选清除
   document.getElementById('day-filter-clear').addEventListener('click', clearDayCategoryFilter);
   // 周视图筛选清除
@@ -2701,5 +2720,475 @@ ${fragments}
     document.getElementById('timeline-zoom-label').textContent = timelineZoom.toFixed(1) + 'x';
     renderTimelineView();
   }, { passive: false });
+
+  // ==================== 知识图谱视图 ====================
+
+  let cyInstance = null;
+
+  async function loadGraphView() {
+    const dateStr = currentGraphDate;
+    if (graphCalendar) {
+      graphCalendar.selectedDate = dateStr;
+      graphCalendar.setDisplayText('最近7天');
+    }
+
+    // 获取最近7天的 sessions
+    const end = new Date(dateStr);
+    const dates = [];
+    for (let i = 6; i >= 0; i--) dates.push(formatDate(addDays(end, -i)));
+
+    const allSessions = [];
+    for (const d of dates) {
+      const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: d });
+      if (sessions) allSessions.push(...sessions);
+    }
+
+    if (allSessions.length === 0) {
+      document.getElementById('graph-container').innerHTML =
+        '<div class="empty-tip">最近7天无浏览数据，图谱无法生成</div>';
+      document.getElementById('graph-stats').style.display = 'none';
+      document.getElementById('graph-detail-card').style.display = 'none';
+      return;
+    }
+
+    document.getElementById('graph-stats').style.display = 'grid';
+    const graphData = buildGraphData(allSessions);
+    renderGraphStats(graphData);
+    renderCytoscapeGraph(graphData);
+  }
+
+  function buildGraphData(sessions) {
+    // 按时间排序
+    sessions.sort((a, b) => a.startTime - b.startTime);
+
+    const nodes = new Map(); // domain -> { duration, visitCount, category, title }
+    const edges = new Map(); // "src|dst" -> { source, target, weight }
+
+    for (let i = 0; i < sessions.length; i++) {
+      const s = sessions[i];
+      const domain = s.domain;
+      if (!domain) continue;
+
+      // 累加节点数据
+      if (!nodes.has(domain)) {
+        nodes.set(domain, {
+          id: domain,
+          duration: 0,
+          visitCount: 0,
+          category: normalizeCategory(s.category),
+          title: s.title || domain
+        });
+      }
+      const node = nodes.get(domain);
+      node.duration += s.duration || 0;
+      node.visitCount++;
+
+      // 建立边：当前 session 与前一个不同 domain 的 session
+      if (i > 0) {
+        const prev = sessions[i - 1];
+        const prevDomain = prev.domain;
+        if (prevDomain && prevDomain !== domain) {
+          const key = prevDomain < domain ? `${prevDomain}|${domain}` : `${domain}|${prevDomain}`;
+          if (!edges.has(key)) {
+            edges.set(key, { source: prevDomain, target: domain, weight: 0 });
+          }
+          edges.get(key).weight++;
+        }
+      }
+    }
+
+    // 过滤低权重边（noise reduction）
+    const minEdgeWeight = 1;
+    const filteredEdges = Array.from(edges.values()).filter(e => e.weight >= minEdgeWeight);
+
+    // 过滤孤立节点（只出现在边中的节点 + 时长top节点）
+    const connectedDomains = new Set();
+    filteredEdges.forEach(e => { connectedDomains.add(e.source); connectedDomains.add(e.target); });
+
+    const nodeArray = Array.from(nodes.values()).filter(n => {
+      return connectedDomains.has(n.id) || n.duration > 60000; // 保留有连接或停留超1分钟的
+    });
+
+    // 简单聚类：按分类分组
+    const clusters = {};
+    nodeArray.forEach(n => {
+      const cat = n.category || '其他';
+      clusters[cat] = (clusters[cat] || 0) + 1;
+    });
+
+    return {
+      nodes: nodeArray,
+      edges: filteredEdges,
+      clusters,
+      totalNodes: nodeArray.length,
+      totalEdges: filteredEdges.length
+    };
+  }
+
+  function renderGraphStats(graphData) {
+    document.getElementById('graph-node-count').textContent = graphData.totalNodes;
+    document.getElementById('graph-edge-count').textContent = graphData.totalEdges;
+
+    const topCluster = Object.entries(graphData.clusters).sort((a, b) => b[1] - a[1])[0];
+    document.getElementById('graph-top-cluster').textContent = topCluster ? topCluster[0] : '-';
+
+    // 密度 = 实际边数 / 最大可能边数
+    const maxEdges = graphData.totalNodes * (graphData.totalNodes - 1) / 2;
+    const density = maxEdges > 0 ? (graphData.totalEdges / maxEdges).toFixed(3) : '0';
+    document.getElementById('graph-density').textContent = density;
+  }
+
+  function renderCytoscapeGraph(graphData) {
+    const container = document.getElementById('graph-container');
+    container.innerHTML = '';
+
+    // 销毁旧实例防止内存泄漏
+    if (cyInstance) {
+      cyInstance.destroy();
+      cyInstance = null;
+    }
+
+    // 计算节点大小映射（基于 duration）
+    const maxDuration = Math.max(...graphData.nodes.map(n => n.duration), 1);
+    const minNodeSize = 22;
+    const maxNodeSize = 70;
+
+    // 计算边粗细映射
+    const maxWeight = Math.max(...graphData.edges.map(e => e.weight), 1);
+
+    const cyNodes = graphData.nodes.map(n => ({
+      data: {
+        id: n.id,
+        label: n.id.replace(/^www\./, ''),
+        duration: n.duration,
+        visitCount: n.visitCount,
+        category: n.category,
+        title: n.title,
+        size: minNodeSize + (n.duration / maxDuration) * (maxNodeSize - minNodeSize)
+      }
+    }));
+
+    const cyEdges = graphData.edges.map((e, idx) => ({
+      data: {
+        id: `e${idx}`,
+        source: e.source,
+        target: e.target,
+        weight: e.weight,
+        width: 1 + (e.weight / maxWeight) * 5
+      }
+    }));
+
+    cyInstance = cytoscape({
+      container: container,
+      elements: [...cyNodes, ...cyEdges],
+      style: [
+        {
+          selector: 'node',
+          style: {
+            'background-color': ele => getCategoryColor(ele.data('category') || '其他'),
+            'width': 'data(size)',
+            'height': 'data(size)',
+            'label': 'data(label)',
+            'color': 'rgba(255,255,255,0.88)',
+            'font-size': '11px',
+            'font-weight': '600',
+            'text-valign': 'bottom',
+            'text-halign': 'center',
+            'text-margin-y': 6,
+            'text-background-color': 'rgba(11,17,32,0.75)',
+            'text-background-opacity': 1,
+            'text-background-padding': '3px 8px',
+            'text-background-shape': 'roundrectangle',
+            'border-width': 2,
+            'border-color': 'rgba(255,255,255,0.12)',
+            'border-opacity': 0.8,
+            'transition-property': 'background-color, border-color, width, height, border-width',
+            'transition-duration': '0.3s'
+          }
+        },
+        {
+          selector: 'edge',
+          style: {
+            'width': 'data(width)',
+            'line-color': 'rgba(148,163,184,0.22)',
+            'target-arrow-color': 'rgba(148,163,184,0.15)',
+            'target-arrow-shape': 'triangle',
+            'arrow-scale': 0.5,
+            'curve-style': 'bezier',
+            'opacity': 0.65
+          }
+        },
+        {
+          selector: 'node:selected',
+          style: {
+            'border-color': '#fff',
+            'border-width': 3,
+            'border-opacity': 1,
+            'background-color': ele => {
+              const color = getCategoryColor(ele.data('category') || '其他');
+              // 对HSL和HEX都适用的简单提亮：通过overlay模拟
+              return color;
+            }
+          }
+        },
+        {
+          selector: 'node.hover',
+          style: {
+            'border-color': 'rgba(255,255,255,0.45)',
+            'border-width': 3
+          }
+        },
+        {
+          selector: 'node.dimmed',
+          style: {
+            'opacity': 0.12,
+            'text-opacity': 0,
+            'border-opacity': 0.2,
+            'transition-property': 'opacity, text-opacity, border-opacity',
+            'transition-duration': '0.3s'
+          }
+        },
+        {
+          selector: 'node.neighbor',
+          style: {
+            'border-color': 'rgba(255,255,255,0.6)',
+            'border-width': 2.5,
+            'border-opacity': 1,
+            'opacity': 1,
+            'text-opacity': 1,
+            'transition-property': 'border-color, border-width, border-opacity, opacity, text-opacity',
+            'transition-duration': '0.3s'
+          }
+        },
+        {
+          selector: 'node.highlighted',
+          style: {
+            'border-color': '#fff',
+            'border-width': 4,
+            'border-opacity': 1,
+            'opacity': 1,
+            'text-opacity': 1,
+            'shadow-blur': 16,
+            'shadow-color': ele => getCategoryColor(ele.data('category') || '其他'),
+            'shadow-offset-x': 0,
+            'shadow-offset-y': 0,
+            'transition-property': 'border-color, border-width, border-opacity, opacity, text-opacity, shadow-blur',
+            'transition-duration': '0.3s'
+          }
+        },
+        {
+          selector: 'edge.dimmed',
+          style: {
+            'opacity': 0.03,
+            'transition-property': 'opacity',
+            'transition-duration': '0.3s'
+          }
+        },
+        {
+          selector: 'edge.highlighted-edge',
+          style: {
+            'opacity': 0.9,
+            'line-color': 'rgba(148,163,184,0.55)',
+            'target-arrow-color': 'rgba(148,163,184,0.4)',
+            'transition-property': 'opacity, line-color, target-arrow-color',
+            'transition-duration': '0.3s'
+          }
+        }
+      ],
+      layout: {
+        name: 'cose',
+        padding: 36,
+        nodeRepulsion: 9000,
+        idealEdgeLength: 90,
+        edgeElasticity: 120,
+        nestingFactor: 5,
+        gravity: 35,
+        numIter: 1200,
+        initialTemp: 220,
+        coolingFactor: 0.94,
+        minTemp: 1.0,
+        animate: true,
+        animationDuration: 900,
+        animationEasing: 'ease-out'
+      },
+      minZoom: 0.25,
+      maxZoom: 3.5,
+      wheelSensitivity: 0.25
+    });
+
+    // 交互：点击节点高亮关联网络 + 显示详情
+    cyInstance.on('tap', 'node', evt => {
+      const node = evt.target;
+      const neighborhood = node.neighborhood().add(node);
+
+      // 先清除之前的高亮状态
+      cyInstance.elements().removeClass('dimmed neighbor highlighted highlighted-edge');
+
+      // 被点击节点高亮
+      node.addClass('highlighted');
+
+      // 邻居节点和边高亮
+      node.neighborhood().forEach(ele => {
+        if (ele.isNode()) ele.addClass('neighbor');
+        else ele.addClass('highlighted-edge');
+      });
+
+      // 其他所有元素淡化
+      cyInstance.elements().not(neighborhood).addClass('dimmed');
+
+      showNodeDetail(node.data(), graphData);
+    });
+
+    // 交互：点击空白处恢复 + 隐藏详情
+    cyInstance.on('tap', evt => {
+      if (evt.target === cyInstance) {
+        cyInstance.elements().removeClass('dimmed neighbor highlighted highlighted-edge');
+        document.getElementById('graph-detail-card').style.display = 'none';
+      }
+    });
+
+    // 交互：hover tooltip
+    let tooltipEl = null;
+    cyInstance.on('mouseover', 'node', evt => {
+      const node = evt.target;
+      const data = node.data();
+      const pos = node.renderedPosition();
+      const containerRect = container.getBoundingClientRect();
+
+      if (!tooltipEl) {
+        tooltipEl = document.createElement('div');
+        tooltipEl.className = 'cy-tooltip';
+        document.body.appendChild(tooltipEl);
+      }
+
+      tooltipEl.innerHTML = `
+        <div class="tt-domain">${escapeHtml(data.label)}</div>
+        <div class="tt-meta">
+          分类: ${escapeHtml(data.category || '其他')}<br>
+          停留: ${formatDuration(data.duration)}<br>
+          访问: ${data.visitCount} 次
+        </div>
+      `;
+      tooltipEl.style.left = (containerRect.left + pos.x + 20) + 'px';
+      tooltipEl.style.top = (containerRect.top + pos.y - 20) + 'px';
+      tooltipEl.style.display = 'block';
+    });
+
+    cyInstance.on('mouseout', 'node', () => {
+      if (tooltipEl) tooltipEl.style.display = 'none';
+    });
+
+    // 添加图例
+    addGraphLegend(graphData.clusters);
+
+    // 添加缩放控制按钮
+    addGraphControls(container);
+  }
+
+  function showNodeDetail(data, graphData) {
+    const detailCard = document.getElementById('graph-detail-card');
+    const detailEl = document.getElementById('graph-node-detail');
+
+    // 找出邻居
+    const neighbors = [];
+    graphData.edges.forEach(e => {
+      if (e.source === data.id) neighbors.push({ domain: e.target, weight: e.weight });
+      else if (e.target === data.id) neighbors.push({ domain: e.source, weight: e.weight });
+    });
+    neighbors.sort((a, b) => b.weight - a.weight);
+
+    const color = getCategoryColor(data.category || '其他');
+
+    detailEl.innerHTML = `
+      <div class="node-detail-header">
+        <div class="node-detail-color" style="background:${color};box-shadow:0 0 10px ${color}"></div>
+        <div class="node-detail-title">${escapeHtml(data.label)}</div>
+      </div>
+      <div class="node-detail-stats">
+        <div class="node-detail-stat">
+          <span class="value">${formatDuration(data.duration)}</span>
+          <span class="label">累计停留</span>
+        </div>
+        <div class="node-detail-stat">
+          <span class="value">${data.visitCount}</span>
+          <span class="label">访问次数</span>
+        </div>
+        <div class="node-detail-stat">
+          <span class="value">${escapeHtml(data.category || '其他')}</span>
+          <span class="label">所属分类</span>
+        </div>
+      </div>
+      ${neighbors.length > 0 ? `
+      <div class="node-detail-neighbors">
+        <h4>常与此站点一起浏览 (${neighbors.length})</h4>
+        <div class="neighbor-list">
+          ${neighbors.slice(0, 12).map(n => `
+            <span class="neighbor-tag">${escapeHtml(n.domain)} (${n.weight}次)</span>
+          `).join('')}
+        </div>
+      </div>
+      ` : ''}
+    `;
+
+    detailCard.style.display = 'block';
+  }
+
+  function addGraphLegend(clusters) {
+    // 清除旧图例
+    const old = document.querySelector('.graph-legend');
+    if (old) old.remove();
+
+    const container = document.getElementById('graph-container');
+    const legend = document.createElement('div');
+    legend.className = 'graph-legend';
+
+    Object.entries(clusters).forEach(([cat, count]) => {
+      const color = getCategoryColor(cat);
+      legend.innerHTML += `
+        <div class="graph-legend-item">
+          <div class="graph-legend-dot" style="background:${color};box-shadow:0 0 6px ${color}"></div>
+          <span>${escapeHtml(cat)} (${count})</span>
+        </div>
+      `;
+    });
+
+    container.appendChild(legend);
+  }
+
+  function addGraphControls(container) {
+    const oldControls = container.querySelector('.graph-controls');
+    if (oldControls) oldControls.remove();
+
+    const controls = document.createElement('div');
+    controls.className = 'graph-controls';
+    controls.innerHTML = `
+      <button class="graph-control-btn" title="放大">+</button>
+      <button class="graph-control-btn" title="缩小">−</button>
+      <button class="graph-control-btn" title="适配视图">⟲</button>
+    `;
+
+    const [zoomIn, zoomOut, fit] = controls.querySelectorAll('.graph-control-btn');
+    zoomIn.addEventListener('click', () => { if (cyInstance) cyInstance.zoom(cyInstance.zoom() * 1.25); });
+    zoomOut.addEventListener('click', () => { if (cyInstance) cyInstance.zoom(cyInstance.zoom() * 0.8); });
+    fit.addEventListener('click', () => { if (cyInstance) cyInstance.fit(null, 40); });
+
+    container.appendChild(controls);
+  }
+
+  // 图谱导读折叠交互
+  (function initGraphGuide() {
+    const guideCard = document.getElementById('graph-guide-card');
+    const guideToggle = document.getElementById('graph-guide-toggle');
+    if (!guideCard || !guideToggle) return;
+
+    // 恢复用户上次的选择（默认展开）
+    const isCollapsed = localStorage.getItem('trace_graph_guide_collapsed') === 'true';
+    if (isCollapsed) guideCard.classList.add('collapsed');
+
+    guideToggle.addEventListener('click', () => {
+      guideCard.classList.toggle('collapsed');
+      localStorage.setItem('trace_graph_guide_collapsed', guideCard.classList.contains('collapsed'));
+    });
+  })();
 
 })();

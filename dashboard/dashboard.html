@@ -6,6 +6,7 @@
   <title>Trace Dashboard - 浏览时光洞察</title>
   <link rel="stylesheet" href="dashboard.css">
   <script src="../lib/chart.js"></script>
+  <script src="../lib/cytoscape.min.js"></script>
 </head>
 <body>
   <div class="dashboard-layout">
@@ -23,6 +24,10 @@
         <button class="nav-item" data-view="week">
           <span class="nav-icon">📊</span>
           <span>周视图</span>
+        </button>
+        <button class="nav-item" data-view="graph">
+          <span class="nav-icon">🕸️</span>
+          <span>知识图谱</span>
         </button>
         <button class="nav-item" data-view="snippets">
           <span class="nav-icon">💡</span>
@@ -392,6 +397,105 @@
               <button id="btn-ai-test" class="btn-secondary">测试连接</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- 知识图谱视图 -->
+      <section id="view-graph" class="view-section">
+        <header class="view-header">
+          <h2>知识图谱</h2>
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:12px;color:rgba(148,163,184,0.6)">节点大小 = 停留时长 · 连线粗细 = 跳转频次</span>
+            <div class="date-selector" style="position:relative">
+              <div class="custom-date-trigger" id="graph-date-trigger">
+                <span class="date-text" id="graph-date-text">最近7天</span>
+                <span class="date-icon">📅</span>
+              </div>
+              <div class="calendar-popup hidden" id="graph-calendar-popup">
+                <div class="cal-header">
+                  <button class="cal-nav" id="graph-cal-prev">‹</button>
+                  <span class="cal-title" id="graph-cal-title"></span>
+                  <button class="cal-nav" id="graph-cal-next">›</button>
+                </div>
+                <div class="cal-weekdays">
+                  <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                </div>
+                <div class="cal-days" id="graph-cal-days"></div>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="stats-cards" id="graph-stats">
+          <div class="stat-card">
+            <span id="graph-node-count" class="stat-value">0</span>
+            <span class="stat-label">知识节点</span>
+          </div>
+          <div class="stat-card">
+            <span id="graph-edge-count" class="stat-value">0</span>
+            <span class="stat-label">关联路径</span>
+          </div>
+          <div class="stat-card">
+            <span id="graph-top-cluster" class="stat-value">-</span>
+            <span class="stat-label">最大聚类</span>
+          </div>
+          <div class="stat-card">
+            <span id="graph-density" class="stat-value">0</span>
+            <span class="stat-label">图谱密度</span>
+          </div>
+        </div>
+
+        <!-- 图谱导读 -->
+        <div class="chart-card graph-guide-card" id="graph-guide-card">
+          <div class="graph-guide-header" id="graph-guide-toggle">
+            <span class="graph-guide-icon">📖</span>
+            <span class="graph-guide-title">图谱导读</span>
+            <span class="graph-guide-hint">这是什么？如何看懂？有什么用？</span>
+            <span class="graph-guide-arrow" id="graph-guide-arrow">▼</span>
+          </div>
+          <div class="graph-guide-body" id="graph-guide-body">
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#60a5fa"></span>图谱是怎么生成的？</h4>
+              <p>Trace 自动分析你最近 7 天的浏览记录。每一个你访问过的<strong>网站域名</strong>都会成为一个「知识节点」；如果你在两个网站之间<strong>连续跳转</strong>，就会在它们之间建立一条「关联路径」。节点和连线共同编织出你的个人知识网络。</p>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#34d399"></span>如何看懂这张图？</h4>
+              <ul>
+                <li><strong>圆点（节点）</strong>代表一个网站，圆点<strong>越大</strong>，说明你在这个网站累计停留的时间<strong>越长</strong></li>
+                <li><strong>连线（边）</strong>代表你在两个网站之间跳转过，连线<strong>越粗</strong>，说明这两个网站之间的跳转频次<strong>越高</strong></li>
+                <li><strong>颜色</strong>代表网站所属的分类（如开发、AI、文档等），左下角图例可查看对应关系</li>
+                <li>相近颜色的节点会自动聚集在一起，形成你的<strong>知识聚类</strong></li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#fbbf24"></span>它能帮我发现什么？</h4>
+              <ul>
+                <li><strong>知识聚类</strong>：哪些领域的网站总是形影不离？这可能反映出你当前的关注焦点</li>
+                <li><strong>信息枢纽</strong>：那个又大又连了很多线的节点，就是你最近的信息中心——可能是你的主力工作平台或核心学习站点</li>
+                <li><strong>浏览路径</strong>：连线揭示了你的思维跳转习惯，比如从搜索引擎→技术文档→代码仓库的固定链路</li>
+                <li><strong>注意力分布</strong>：节点大小直观展示你把时间花在了哪里，帮你审视时间投入是否合理</li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#f472b6"></span>怎么操作？</h4>
+              <div class="graph-guide-actions">
+                <span class="guide-action"><kbd>滚轮</kbd>缩放视图</span>
+                <span class="guide-action"><kbd>拖拽</kbd>平移画布</span>
+                <span class="guide-action"><kbd>点击节点</kbd>查看详情与邻居</span>
+                <span class="guide-action"><kbd>点击空白</kbd>收起详情面板</span>
+                <span class="guide-action"><kbd>右上角按钮</kbd>快速缩放/适配</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chart-card graph-card">
+          <div id="graph-container" class="graph-container">
+            <div class="empty-tip">加载中...</div>
+          </div>
+        </div>
+        <div class="chart-card" id="graph-detail-card" style="display:none">
+          <h3>节点详情</h3>
+          <div id="graph-node-detail"></div>
         </div>
       </section>
 
