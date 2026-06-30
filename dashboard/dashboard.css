@@ -2670,6 +2670,61 @@ body {
   font-weight: 600;
 }
 
+/* AI 节点解读 */
+.node-ai-insight {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.node-ai-insight-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(96, 165, 250, 0.9);
+  margin-bottom: 8px;
+}
+
+.node-ai-insight-header .btn-icon {
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  color: rgba(96, 165, 250, 0.9);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.node-ai-insight-header .btn-icon:hover {
+  background: rgba(59, 130, 246, 0.25);
+}
+
+.node-ai-insight-content {
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(203, 213, 225, 0.85);
+}
+
+.node-ai-insight-content .markdown-body {
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.node-ai-insight-content .markdown-body p {
+  margin: 0 0 6px 0;
+}
+
+.node-ai-insight-content .markdown-body p:last-child {
+  margin-bottom: 0;
+}
+
 .neighbor-list {
   display: flex;
   flex-wrap: wrap;

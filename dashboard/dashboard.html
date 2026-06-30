@@ -407,7 +407,7 @@
         <header class="view-header">
           <h2>知识图谱</h2>
           <div style="display:flex;align-items:center;gap:10px">
-            <span style="font-size:12px;color:rgba(148,163,184,0.6)">节点大小 = 停留时长 · 连线粗细 = 跳转频次</span>
+            <button id="btn-ai-insight" class="btn-primary ai-feature" title="AI 深度分析图谱与浏览路径">✨ AI 洞察</button>
             <div class="date-selector" style="position:relative">
               <div class="custom-date-trigger" id="graph-date-trigger">
                 <span class="date-text" id="graph-date-text">最近7天</span>
@@ -437,12 +437,12 @@
             <span class="stat-label">关联路径</span>
           </div>
           <div class="stat-card">
-            <span id="graph-top-cluster" class="stat-value">-</span>
-            <span class="stat-label">最大聚类</span>
-          </div>
-          <div class="stat-card">
             <span id="graph-density" class="stat-value">0</span>
             <span class="stat-label">图谱密度</span>
+          </div>
+          <div class="stat-card">
+            <span id="graph-top-cluster" class="stat-value">-</span>
+            <span class="stat-label">最大聚类</span>
           </div>
         </div>
 
@@ -464,8 +464,16 @@
               <ul>
                 <li><strong>圆点（节点）</strong>代表一个网站，圆点<strong>越大</strong>，说明你在这个网站累计停留的时间<strong>越长</strong></li>
                 <li><strong>连线（边）</strong>代表你在两个网站之间跳转过，连线<strong>越粗</strong>，说明这两个网站之间的跳转频次<strong>越高</strong></li>
-                <li><strong>颜色</strong>代表网站所属的分类（如开发、AI、文档等），左下角图例可查看对应关系</li>
-                <li>相近颜色的节点会自动聚集在一起，形成你的<strong>知识聚类</strong></li>
+                <li><strong>颜色</strong>代表网站所属的分类，左下角图例可查看对应关系；相近颜色的节点会自动聚集在一起，形成你的<strong>知识聚类</strong></li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#a78bfa"></span>顶部指标说明</h4>
+              <ul>
+                <li><strong>知识节点</strong>：你访问过的不同网站域名总数，每个域名对应图中的一个圆点</li>
+                <li><strong>关联路径</strong>：你在不同网站之间发生过的跳转连接总数，反映知识网络的复杂度</li>
+                <li><strong>图谱密度</strong>：节点间实际连接数与理论最大连接数的比值，越接近 1 说明网络越紧密、关联性越强</li>
+                <li><strong>最大聚类</strong>：按分类聚合后，节点数量最多的那个分类名称，反映你当前最关注的领域</li>
               </ul>
             </div>
             <div class="graph-guide-section">
@@ -498,6 +506,13 @@
         <div class="chart-card" id="graph-detail-card" style="display:none">
           <h3>节点详情</h3>
           <div id="graph-node-detail"></div>
+          <div id="graph-node-ai-insight" class="node-ai-insight ai-feature" style="display:none">
+            <div class="node-ai-insight-header">
+              <span>🤖 AI 解读</span>
+              <button id="btn-node-ai-insight" class="btn-icon" title="生成 AI 解读">✨</button>
+            </div>
+            <div id="node-ai-insight-content" class="node-ai-insight-content"></div>
+          </div>
         </div>
       </section>
 

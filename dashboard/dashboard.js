@@ -2217,7 +2217,7 @@
 
     const readingSummary = await chrome.runtime.sendMessage({ type: 'getReadingSummary' });
 
-    const prompt = `请根据以下浏览数据，生成一段亲切、有洞察的「浏览时光日报」。请用中文，语气像一位了解用户的朋友。可以包含：整体评价、时间分布特点、关注领域分析、专注度点评、一条轻量建议。
+    const prompt = `请根据以下浏览数据，生成一段亲切、有洞察的「浏览时光日报」。请用中文，语气像一位了解用户的朋友。可以包含：整体评价、时间分布特点、关注领域分析、专注度点评、一条轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
 
 日期：${dateStr}
 总浏览时长：${formatDuration(stats.totalDuration)}
@@ -2302,7 +2302,7 @@ ${hourly.join('\n')}
       .map(([domain, duration]) => `- ${domain}: ${formatDuration(duration)}`)
       .join('\n');
 
-    const prompt = `请根据以下一周的浏览数据，生成一段有洞察的「浏览时光周报」。请用中文，像一位关心用户数字健康的朋友。包含：本周整体画像、时间趋势点评、关注领域变化、网站使用分析、对下周的轻量建议。
+    const prompt = `请根据以下一周的浏览数据，生成一段有洞察的「浏览时光周报」。请用中文，像一位关心用户数字健康的朋友。包含：本周整体画像、时间趋势点评、关注领域变化、网站使用分析、对下周的轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
 
 周期：${dates[0]} ~ ${dates[6]}
 周总时长：${formatDuration(totalDuration)}
@@ -2384,6 +2384,10 @@ ${fragments}
   }
 
   document.getElementById('btn-ai-snippets').addEventListener('click', generateSnippetSummary);
+
+  // AI 知识图谱按钮事件
+  document.getElementById('btn-ai-insight')?.addEventListener('click', generateGraphInsight);
+  document.getElementById('btn-node-ai-insight')?.addEventListener('click', generateNodeAIInsight);
 
   // ==================== 初始化 ====================
   Promise.all([loadThemeColor(), initAIEnabled()]).then(() => {
@@ -2828,9 +2832,9 @@ ${fragments}
     }
 
     document.getElementById('graph-stats').style.display = 'grid';
-    const graphData = buildGraphData(allSessions);
-    renderGraphStats(graphData);
-    renderCytoscapeGraph(graphData);
+    currentGraphData = buildGraphData(allSessions);
+    renderGraphStats(currentGraphData);
+    renderCytoscapeGraph(currentGraphData);
   }
 
   function buildGraphData(sessions) {
@@ -2892,12 +2896,33 @@ ${fragments}
       clusters[cat] = (clusters[cat] || 0) + 1;
     });
 
+    // 计算节点度数（用于AI分析）
+    const nodeDegrees = {};
+    filteredEdges.forEach(e => {
+      nodeDegrees[e.source] = (nodeDegrees[e.source] || 0) + 1;
+      nodeDegrees[e.target] = (nodeDegrees[e.target] || 0) + 1;
+    });
+
+    const hubNodes = nodeArray
+      .map(n => ({ ...n, degree: nodeDegrees[n.id] || 0 }))
+      .sort((a, b) => b.degree - a.degree)
+      .slice(0, 5);
+
+    const isolatedNodes = nodeArray.filter(n => !nodeDegrees[n.id]);
+    const avgDuration = nodeArray.length > 0 ? nodeArray.reduce((s, n) => s + n.duration, 0) / nodeArray.length : 0;
+    const avgDegree = nodeArray.length > 0 ? Object.values(nodeDegrees).reduce((s, d) => s + d, 0) / nodeArray.length : 0;
+
     return {
       nodes: nodeArray,
       edges: filteredEdges,
       clusters,
       totalNodes: nodeArray.length,
-      totalEdges: filteredEdges.length
+      totalEdges: filteredEdges.length,
+      hubNodes,
+      isolatedNodes,
+      avgDuration,
+      avgDegree,
+      nodeDegrees
     };
   }
 
@@ -3243,6 +3268,15 @@ ${fragments}
     if (durationEl) animateDuration(durationEl, data.duration);
     if (visitsEl) animateNumber(visitsEl, data.visitCount);
 
+    // 显示 AI 解读区域并清空之前内容
+    const aiInsightEl = document.getElementById('graph-node-ai-insight');
+    const aiInsightContent = document.getElementById('node-ai-insight-content');
+    if (aiInsightEl) {
+      aiInsightEl.style.display = 'block';
+      aiInsightEl.dataset.domain = data.id;
+    }
+    if (aiInsightContent) aiInsightContent.innerHTML = '<span style="color:rgba(148,163,184,0.5);font-size:12px">点击 ✨ 按钮生成 AI 解读</span>';
+
     detailCard.style.display = 'block';
   }
 
@@ -3286,6 +3320,210 @@ ${fragments}
     fit.addEventListener('click', () => { if (cyInstance) cyInstance.fit(null, 40); });
 
     container.appendChild(controls);
+  }
+
+  // ==================== AI 知识图谱功能 ====================
+
+  let currentGraphData = null;
+
+  // AI 图谱洞察报告（已合并路径分析）
+  async function generateGraphInsight() {
+    if (!currentGraphData || currentGraphData.totalNodes === 0) {
+      showToast('暂无图谱数据', 'error');
+      return;
+    }
+    const btn = document.getElementById('btn-ai-insight');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.classList.add('loading');
+
+    openAiModal('✨ AI 图谱洞察');
+
+    // 获取原始 sessions 用于路径挖掘
+    const end = new Date(currentGraphDate);
+    const dates = [];
+    for (let i = 6; i >= 0; i--) dates.push(formatDate(addDays(end, -i)));
+    const allSessions = [];
+    for (const d of dates) {
+      const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: d });
+      if (sessions) allSessions.push(...sessions);
+    }
+
+    const frequentPaths = mineFrequentPaths(allSessions, 2, 4);
+
+    const contextSwitchPatterns = [];
+    for (let i = 1; i < allSessions.length; i++) {
+      const prevCat = normalizeCategory(allSessions[i - 1].category);
+      const currCat = normalizeCategory(allSessions[i].category);
+      if (prevCat && currCat && prevCat !== currCat) {
+        const key = `${prevCat} → ${currCat}`;
+        const existing = contextSwitchPatterns.find(p => p.path === key);
+        if (existing) existing.count++;
+        else contextSwitchPatterns.push({ path: key, count: 1 });
+      }
+    }
+    contextSwitchPatterns.sort((a, b) => b.count - a.count);
+
+    const topNodes = currentGraphData.nodes
+      .sort((a, b) => b.duration - a.duration)
+      .slice(0, 8)
+      .map(n => ({ domain: n.id, duration: formatDuration(n.duration), visits: n.visitCount, category: n.category }));
+
+    const topEdges = currentGraphData.edges
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 8)
+      .map(e => ({ source: e.source, target: e.target, weight: e.weight }));
+
+    const prompt = `你是一位数字行为分析专家。请根据以下用户的浏览知识图谱数据，生成一份精炼的综合洞察报告。
+
+【数据概览】
+知识节点数: ${currentGraphData.totalNodes} 个
+关联路径数: ${currentGraphData.totalEdges} 条
+图谱密度: ${(currentGraphData.totalEdges / (currentGraphData.totalNodes * (currentGraphData.totalNodes - 1) / 2)).toFixed(3)}
+聚类分布: ${JSON.stringify(currentGraphData.clusters)}
+
+【核心节点】（停留时间最长）
+${topNodes.map(n => `- ${n.domain} [${n.category}] 停留${n.duration} 访问${n.visits}次`).join('\n')}
+
+【核心跳转路径】（频次最高）
+${topEdges.map(e => `- ${e.source} ↔ ${e.target} (${e.weight}次)`).join('\n')}
+
+【信息枢纽】（连接数最多的节点）
+${currentGraphData.hubNodes.map(n => `- ${n.id} (连接${n.degree}个节点)`).join('\n')}
+
+${frequentPaths.length > 0 ? `
+【高频浏览路径】（按跳转频次排序）
+${frequentPaths.map(p => `- ${p.path} (${p.count}次)`).join('\n')}
+` : ''}
+
+${contextSwitchPatterns.length > 0 ? `
+【跨分类切换模式】
+${contextSwitchPatterns.slice(0, 6).map(p => `- ${p.path} (${p.count}次)`).join('\n')}
+` : ''}
+
+请从以下维度进行分析，用中文输出，语气亲切自然。请使用 Markdown 格式返回，适当使用标题、列表等排版。
+1. 【网络健康度】这个知识网络是紧密连接还是松散分布？说明了什么？
+2. 【关注焦点】当前最突出的知识领域是什么？时间投入是否合理？
+3. 【核心链路】最常出现的浏览路径和工作流是什么？反映了什么样的工作/学习习惯？
+4. 【效率损耗】有没有频繁的上下文切换或打断模式？
+5. 【异常信号】有没有值得关注的现象？
+6. 【优化建议】给出 2-3 条具体、可执行的改进建议
+
+总字数控制在 350-450 字，避免泛泛而谈，要有数据支撑。`;
+
+    try {
+      for await (const chunk of callAIStream([
+        { role: 'system', content: '你是一位数字行为分析专家，擅长从浏览数据中发现行为模式和优化空间。' },
+        { role: 'user', content: prompt }
+      ])) {
+        appendAiResult(chunk);
+      }
+      finishAiResult();
+    } catch (err) {
+      document.getElementById('ai-result-status').textContent = '生成失败';
+      appendAiResult(`\n\n[错误] ${err.message}`);
+      showToast(err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+    }
+  }
+
+  // AI 智能节点解读
+  async function generateNodeAIInsight() {
+    const domain = document.getElementById('graph-node-ai-insight')?.dataset.domain;
+    if (!domain || !currentGraphData) {
+      showToast('请先选择一个节点', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btn-node-ai-insight');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    btn.textContent = '⏳';
+
+    const nodeData = currentGraphData.nodes.find(n => n.id === domain);
+    if (!nodeData) {
+      showToast('节点数据不存在', 'error');
+      btn.disabled = false;
+      btn.textContent = '✨';
+      return;
+    }
+
+    const neighbors = currentGraphData.edges
+      .filter(e => e.source === domain || e.target === domain)
+      .map(e => {
+        const neighborDomain = e.source === domain ? e.target : e.source;
+        const neighborNode = currentGraphData.nodes.find(n => n.id === neighborDomain);
+        return { domain: neighborDomain, weight: e.weight, category: neighborNode?.category || '其他' };
+      })
+      .sort((a, b) => b.weight - a.weight)
+      .slice(0, 6);
+
+    const prompt = `你正在分析一个用户的个人知识网络中的特定节点。
+
+【目标节点】
+域名: ${nodeData.id}
+分类: ${nodeData.category || '其他'}
+累计停留: ${formatDuration(nodeData.duration)}
+访问次数: ${nodeData.visitCount}次
+
+【邻居节点】（与该节点跳转关联最紧密的网站）
+${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join('\n')}
+
+【网络上下文】
+全图平均停留时长: ${formatDuration(currentGraphData.avgDuration)}
+全图平均连接数: ${currentGraphData.avgDegree.toFixed(1)}
+
+请用 2-3 句话解读这个节点在用户知识网络中的角色。请使用 Markdown 格式返回，可以适当使用加粗等格式。
+- 它在网络中的地位（中心枢纽 / 边缘探索 / 中转站）
+- 它和邻居的关系说明了什么使用模式
+- 给出一条具体的使用建议
+
+语气轻松自然，避免过度解读。如果数据不足，简短说明即可。`;
+
+    const contentEl = document.getElementById('node-ai-insight-content');
+    contentEl.innerHTML = '<span style="color:rgba(148,163,184,0.5);font-size:12px">AI 思考中...</span>';
+
+    let rawText = '';
+    try {
+      for await (const chunk of callAIStream([
+        { role: 'system', content: '你是一位效率分析专家，擅长从浏览行为中发现工作模式和优化空间。' },
+        { role: 'user', content: prompt }
+      ])) {
+        rawText += chunk;
+        contentEl.textContent = rawText;
+      }
+      // 流式完成后渲染 Markdown
+      contentEl.innerHTML = `<div class="markdown-body">${typeof marked !== 'undefined' ? marked.parse(rawText) : escapeHtml(rawText)}</div>`;
+    } catch (err) {
+      contentEl.innerHTML = `<span style="color:#ef4444;font-size:12px">生成失败: ${escapeHtml(err.message)}</span>`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨';
+    }
+  }
+
+  // 浏览路径挖掘（本地算法）
+  function mineFrequentPaths(sessions, minSupport = 2, maxLength = 4) {
+    if (!sessions || sessions.length < 2) return [];
+    const paths = [];
+    const domainSeq = sessions.map(s => s.domain).filter(Boolean);
+    for (let len = 2; len <= maxLength; len++) {
+      const freq = {};
+      for (let i = 0; i <= domainSeq.length - len; i++) {
+        const path = domainSeq.slice(i, i + len);
+        // 去重连续相同域名
+        const deduped = path.filter((d, idx) => idx === 0 || d !== path[idx - 1]);
+        if (deduped.length < 2) continue;
+        const key = deduped.join(' → ');
+        freq[key] = (freq[key] || 0) + 1;
+      }
+      Object.entries(freq).forEach(([path, count]) => {
+        if (count >= minSupport) paths.push({ path, count, length: len });
+      });
+    }
+    return paths.sort((a, b) => b.count - a.count).slice(0, 12);
   }
 
   // 图谱导读折叠交互
