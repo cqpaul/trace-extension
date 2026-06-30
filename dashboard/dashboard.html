@@ -24,10 +24,6 @@
           <span class="nav-icon">📊</span>
           <span>周视图</span>
         </button>
-        <button class="nav-item" data-view="domain">
-          <span class="nav-icon">🌐</span>
-          <span>域名详情</span>
-        </button>
         <button class="nav-item" data-view="snippets">
           <span class="nav-icon">💡</span>
           <span>灵感碎片</span>
@@ -122,6 +118,70 @@
             <!-- 动态生成 -->
           </div>
         </div>
+
+        <!-- 时光回溯悬浮按钮 -->
+        <button id="btn-timeline-float" class="timeline-float-btn" title="查看今日时光回溯">
+          <span>🌊</span>
+          <span>时光回溯</span>
+        </button>
+
+        <!-- 域名详情弹窗 -->
+        <div id="domain-modal-overlay" class="modal-overlay hidden">
+          <div class="modal-box timeline-modal-box">
+            <div class="timeline-modal-header">
+              <h3>🌐 <span id="domain-modal-title">域名详情</span></h3>
+              <div class="timeline-modal-actions">
+                <button id="domain-modal-close" class="icon-btn" style="font-size:18px">✕</button>
+              </div>
+            </div>
+            <div class="timeline-modal-body" style="max-height:70vh">
+              <div class="stats-cards" id="domain-modal-stats">
+                <div class="stat-card">
+                  <span id="domain-modal-total" class="stat-value">0h 0m</span>
+                  <span class="stat-label">累计时长</span>
+                  <span class="stat-desc">今日浏览累加</span>
+                </div>
+                <div class="stat-card">
+                  <span id="domain-modal-visits" class="stat-value">0</span>
+                  <span class="stat-label">访问次数</span>
+                  <span class="stat-desc">独立会话计数</span>
+                </div>
+                <div class="stat-card">
+                  <span id="domain-modal-avg" class="stat-value">0m</span>
+                  <span class="stat-label">平均停留</span>
+                  <span class="stat-desc">时长÷次数</span>
+                </div>
+                <div class="stat-card">
+                  <span id="domain-modal-depth" class="stat-value">-</span>
+                  <span class="stat-label">阅读深度</span>
+                  <span class="stat-desc">滚动深度均值</span>
+                </div>
+                <div class="stat-card">
+                  <span id="domain-modal-purity" class="stat-value">-</span>
+                  <span class="stat-label">注意力纯度</span>
+                  <span class="stat-desc">可见时长占比</span>
+                </div>
+                <div class="stat-card">
+                  <span id="domain-modal-deep" class="stat-value">0</span>
+                  <span class="stat-label">深度阅读</span>
+                  <span class="stat-desc">深度≥80%次数</span>
+                </div>
+              </div>
+              <div class="chart-card" style="margin-bottom:12px">
+                <h4 style="font-size:13px;color:rgba(148,163,184,0.7);margin-bottom:8px">今日24小时活跃趋势</h4>
+                <div class="chart-wrap" style="height:160px">
+                  <canvas id="domain-modal-chart"></canvas>
+                </div>
+              </div>
+              <div class="chart-card">
+                <h4 style="font-size:13px;color:rgba(148,163,184,0.7);margin-bottom:8px">浏览时间线</h4>
+                <div id="domain-modal-timeline" class="timeline-list" style="max-height:280px;overflow-y:auto;padding-right:4px">
+                  <!-- 动态生成 -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       <!-- 周视图 -->
@@ -195,74 +255,6 @@
         </div>
       </section>
 
-      <!-- 域名详情 -->
-      <section id="view-domain" class="view-section">
-        <header class="view-header">
-          <h2>域名详情</h2>
-          <div class="search-box" style="position:relative">
-            <input id="domain-input" type="text" placeholder="搜索域名..." autocomplete="off">
-            <button id="domain-search" class="btn-primary">查询</button>
-            <ul id="domain-suggest" class="suggest-list hidden"></ul>
-          </div>
-        </header>
-
-        <!-- 上部：当日域名列表 -->
-        <div class="chart-card">
-          <h3>📋 今日访问域名</h3>
-          <div id="domain-list-table" class="domain-table">
-            <span class="empty-tip">加载中...</span>
-          </div>
-        </div>
-
-        <!-- 下部：选中域名详情 -->
-        <div id="domain-detail-area" class="hidden">
-          <div class="detail-divider">
-            <span>▼ 详情分析</span>
-          </div>
-          <div class="stats-cards">
-            <div class="stat-card">
-              <span id="domain-total" class="stat-value">0h 0m</span>
-              <span class="stat-label" data-tooltip="该域名所有访问记录的停留时长总和">累计时长 <span class="tooltip-icon">!</span></span>
-            </div>
-            <div class="stat-card">
-              <span id="domain-visits" class="stat-value">0</span>
-              <span class="stat-label" data-tooltip="该域名的总访问次数（页面会话数）">访问次数 <span class="tooltip-icon">!</span></span>
-            </div>
-            <div class="stat-card">
-              <span id="domain-avg" class="stat-value">0m</span>
-              <span class="stat-label" data-tooltip="累计时长 ÷ 访问次数">平均停留 <span class="tooltip-icon">!</span></span>
-            </div>
-          </div>
-          <!-- 阅读质量统计 -->
-          <div class="stats-cards reading-quality-cards">
-            <div class="stat-card">
-              <span id="domain-avg-depth" class="stat-value">-</span>
-              <span class="stat-label" data-tooltip="有阅读深度数据的会话中，页面最大滚动深度的平均值">平均阅读深度 <span class="tooltip-icon">!</span></span>
-            </div>
-            <div class="stat-card">
-              <span id="domain-avg-purity" class="stat-value">-</span>
-              <span class="stat-label" data-tooltip="页面实际可见时长占总停留时长的比例平均值">注意力纯度 <span class="tooltip-icon">!</span></span>
-            </div>
-            <div class="stat-card">
-              <span id="domain-deep-count" class="stat-value">0</span>
-              <span class="stat-label" data-tooltip="最大滚动深度达到 80% 以上的会话次数">深度阅读次数 <span class="tooltip-icon">!</span></span>
-            </div>
-          </div>
-          <div class="chart-card">
-            <h3>近30天趋势</h3>
-            <div class="chart-wrap">
-              <canvas id="domain-chart"></canvas>
-            </div>
-          </div>
-          <div class="chart-card">
-            <h3>内容摘要时间线</h3>
-            <div id="domain-timeline" class="timeline-list">
-              <!-- 动态生成 -->
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- 灵感碎片视图 -->
       <section id="view-snippets" class="view-section">
         <header class="view-header">
@@ -272,6 +264,29 @@
             <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
           </div>
         </header>
+        <div class="snippet-info-bar">
+          <div class="snippet-info-item">
+            <span class="info-icon">📋</span>
+            <div>
+              <strong>如何获取</strong>
+              <span>浏览网页时选中任意文字，按 Ctrl+C 复制即可自动收录（需在设置中开启「灵感捕手」）</span>
+            </div>
+          </div>
+          <div class="snippet-info-item">
+            <span class="info-icon">🔒</span>
+            <div>
+              <strong>存储原则</strong>
+              <span>所有碎片仅保存在浏览器本地 IndexedDB，不上传任何服务器，随用随走</span>
+            </div>
+          </div>
+          <div class="snippet-info-item">
+            <span class="info-icon">✂️</span>
+            <div>
+              <strong>自动截取</strong>
+              <span>单条碎片最多保存 200 字符，超出部分自动截断并追加省略号</span>
+            </div>
+          </div>
+        </div>
         <div class="snippet-toolbar">
           <label class="snippet-select-all">
             <input type="checkbox" id="snippet-select-all"> 全选
@@ -404,6 +419,70 @@
       <div class="ai-modal-footer">
         <button id="ai-result-copy" class="btn-secondary">📋 复制全文</button>
         <span id="ai-result-status" class="ai-status"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 时光回溯弹窗（横向时间线） -->
+  <div id="timeline-modal" class="modal-overlay hidden">
+    <div class="modal-box timeline-modal-box">
+      <div class="timeline-modal-header">
+        <h3>🌊 时光回溯 · <span id="timeline-modal-date"></span></h3>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="timeline-zoom-controls">
+            <button id="timeline-zoom-out" class="zoom-btn" title="缩小">−</button>
+            <span id="timeline-zoom-label" class="zoom-label">1x</span>
+            <button id="timeline-zoom-in" class="zoom-btn" title="放大">+</button>
+            <button id="timeline-zoom-reset" class="zoom-btn" title="重置视图" style="margin-left:4px">⟲</button>
+          </div>
+          <button id="timeline-modal-close" class="icon-btn" style="font-size:18px">✕</button>
+        </div>
+      </div>
+      <div class="timeline-modal-body">
+        <!-- 时间范围提示 -->
+        <div id="timeline-range-hint" class="timeline-range-hint">全天 00:00 ~ 24:00</div>
+        <!-- 图例说明 -->
+        <div class="timeline-legend">
+          <div class="legend-item">
+            <span class="legend-line"></span>
+            <span>轨迹河流 — 连接全天浏览路径，波峰代表繁忙时段</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-dot" style="--legend-color: var(--theme-color, #3b82f6)"></span>
+            <span>彩色圆点 — 单次浏览会话（颜色 = 网站分类）</span>
+          </div>
+          <div class="legend-item">
+            <span class="legend-icon">🖱</span>
+            <span>滚轮缩放 / 拖拽平移 / 点击圆点查看详情</span>
+          </div>
+        </div>
+        <!-- 横向时间线轨道 -->
+        <div class="timeline-h-track" id="timeline-h-track">
+          <div class="timeline-h-line"></div>
+          <!-- 河流 SVG -->
+          <svg id="timeline-h-svg" class="timeline-h-svg" width="100%" height="100%" preserveAspectRatio="none" overflow="visible">
+            <defs>
+              <linearGradient id="riverGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="var(--theme-color, #3b82f6)" stop-opacity="0.35"/>
+                <stop offset="100%" stop-color="var(--theme-color, #3b82f6)" stop-opacity="0.02"/>
+              </linearGradient>
+              <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stop-color="var(--theme-color, #3b82f6)" stop-opacity="0.3"/>
+                <stop offset="50%" stop-color="var(--theme-color-light, #60a5fa)" stop-opacity="0.6"/>
+                <stop offset="100%" stop-color="var(--theme-color, #3b82f6)" stop-opacity="0.3"/>
+              </linearGradient>
+            </defs>
+          </svg>
+          <!-- 时间刻度标签 -->
+          <div id="timeline-h-ticks" class="timeline-h-ticks"></div>
+          <div id="timeline-h-points" class="timeline-h-points">
+            <!-- 动态生成时间点 -->
+          </div>
+        </div>
+        <!-- 选中点的详情面板 -->
+        <div id="timeline-h-detail" class="timeline-h-detail hidden">
+          <!-- 动态生成详情 -->
+        </div>
       </div>
     </div>
   </div>

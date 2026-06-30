@@ -361,6 +361,21 @@ async function endCurrentSession(reason) {
   }
 
   if (duration >= MIN_RECORD_DURATION) {
+    // 主动向 content script 拉取最新阅读深度（比 beforeunload 推送更可靠）
+    try {
+      if (currentSession.tabId) {
+        const metrics = await chrome.tabs.sendMessage(currentSession.tabId, { type: 'getReadingMetrics' }, { frameId: 0 }).catch(() => null);
+        if (metrics) {
+          currentSession.scrollDepth = metrics.scrollDepth ?? currentSession.scrollDepth ?? 0;
+          currentSession.maxScrollDepth = metrics.maxScrollDepth ?? currentSession.maxScrollDepth ?? 0;
+          currentSession.visibleDuration = metrics.visibleDuration ?? currentSession.visibleDuration ?? 0;
+          currentSession.contentLength = metrics.contentLength ?? currentSession.contentLength ?? 0;
+        }
+      }
+    } catch (e) {
+      // content script 可能未注入或已卸载，使用已有数据
+    }
+
     const readingFields = {
       scrollDepth: currentSession.scrollDepth ?? 0,
       maxScrollDepth: currentSession.maxScrollDepth ?? 0,
@@ -426,13 +441,25 @@ async function startSession(tabId, url, title, favicon) {
     duration: 0,
     summary: '',
     keywords: [],
-    category: normalizeCategory(lastCategory) || classify(getDomain(url)) || '其他'
+    category: normalizeCategory(lastCategory) || classify(getDomain(url)) || '其他',
+    scrollDepth: 0,
+    maxScrollDepth: 0,
+    visibleDuration: 0,
+    contentLength: 0
   };
 
   try {
     const id = await saveSession(session);
     session.id = id;
     await chrome.storage.session.set({ currentSession: session });
+    // 通知 content script 重置阅读深度指标（避免跨会话累积导致纯度超过100%）
+    try {
+      if (tabId) {
+        chrome.tabs.sendMessage(tabId, { type: 'resetReadingMetrics' }, { frameId: 0 }).catch(() => {});
+      }
+    } catch (e) {
+      // content script 可能尚未注入，忽略
+    }
     console.log(`[Trace] Session started: ${session.domain} | ${session.title.slice(0, 40)}`);
   } catch (err) {
     console.error('[Trace] Failed to save session:', err);

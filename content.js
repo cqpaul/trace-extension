@@ -247,6 +247,28 @@
     }
   }
 
+  // 响应 background 的主动查询（比 beforeunload 推送更可靠）
+  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.type === 'getReadingMetrics') {
+      if (traceMetrics.visibleStart) {
+        traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
+        traceMetrics.visibleStart = Date.now();
+      }
+      sendResponse({
+        scrollDepth: traceMetrics.scrollDepth,
+        maxScrollDepth: traceMetrics.maxScrollDepth,
+        visibleDuration: traceMetrics.visibleDuration,
+        contentLength: traceMetrics.contentLength
+      });
+      return true;
+    }
+    if (request.type === 'resetReadingMetrics') {
+      resetTraceMetrics();
+      sendResponse({ success: true });
+      return true;
+    }
+  });
+
   // 滚动监听（节流 500ms）
   let scrollThrottle = null;
   window.addEventListener('scroll', () => {
@@ -280,6 +302,15 @@
 
   // 页面卸载前回传阅读深度数据（兜底）
   window.addEventListener('beforeunload', () => {
+    if (traceMetrics.visibleStart) {
+      traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
+      traceMetrics.visibleStart = null;
+    }
+    sendReadingMetrics();
+  });
+
+  // pagehide 比 beforeunload 更可靠（iOS Safari 等场景）
+  window.addEventListener('pagehide', () => {
     if (traceMetrics.visibleStart) {
       traceMetrics.visibleDuration += Date.now() - traceMetrics.visibleStart;
       traceMetrics.visibleStart = null;

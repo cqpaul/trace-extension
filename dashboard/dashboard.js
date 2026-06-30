@@ -117,6 +117,41 @@
     return d.toISOString().split('T')[0];
   }
 
+  // ==================== 数字增长动画 ====================
+  function animateNumber(element, target, duration = 800, suffix = '') {
+    const start = 0;
+    const startTime = performance.now();
+
+    function update(currentTime) {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      // easeOutQuart
+      const ease = 1 - Math.pow(1 - progress, 4);
+      const current = Math.round(start + (target - start) * ease);
+      element.textContent = current + suffix;
+      if (progress < 1) {
+        requestAnimationFrame(update);
+      }
+    }
+    requestAnimationFrame(update);
+  }
+
+  function animateDuration(element, targetMs, duration = 800) {
+    const startTime = performance.now();
+
+    function update(currentTime) {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const ease = 1 - Math.pow(1 - progress, 4);
+      const currentMs = Math.round(targetMs * ease);
+      element.textContent = formatDuration(currentMs);
+      if (progress < 1) {
+        requestAnimationFrame(update);
+      }
+    }
+    requestAnimationFrame(update);
+  }
+
   function formatDateLabel(d) {
     const days = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
     return `${d.getMonth() + 1}/${d.getDate()} ${days[d.getDay()]}`;
@@ -142,7 +177,6 @@
 
     if (view === 'day') loadDayView(formatDate(currentDate));
     else if (view === 'week') loadWeekView(formatDate(weekEndDate));
-    else if (view === 'domain') loadDomainList();
     else if (view === 'snippets') {
       if (snippetCalendar) {
         snippetCalendar.selectedDate = currentSnippetDate;
@@ -191,9 +225,9 @@
       return;
     }
 
-    document.getElementById('day-total').textContent = formatDuration(stats.totalDuration);
-    document.getElementById('day-domains').textContent = stats.domainCount || 0;
-    document.getElementById('day-pages').textContent = stats.pageCount || 0;
+    animateDuration(document.getElementById('day-total'), stats.totalDuration);
+    animateNumber(document.getElementById('day-domains'), stats.domainCount || 0);
+    animateNumber(document.getElementById('day-pages'), stats.pageCount || 0);
 
     const topCat = Object.entries(stats.categoryBreakdown || {}).sort((a, b) => b[1] - a[1])[0];
     document.getElementById('day-top-cat').textContent = topCat ? topCat[0] : '-';
@@ -273,6 +307,7 @@
       container.innerHTML = '<div class="empty-tip">无数据</div>';
       return;
     }
+    const total = topDomains.reduce((s, x) => s + x.duration, 0);
     container.innerHTML = `
       <div class="table-row table-header">
         <span class="table-cell-rank">排名</span>
@@ -283,10 +318,9 @@
       </div>
       ${topDomains.map((d, i) => {
         const color = getCategoryColor(d.category || '其他');
-        const total = topDomains.reduce((s, x) => s + x.duration, 0);
         const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
         return `
-          <div class="table-row">
+          <div class="table-row domain-row" data-domain="${d.domain}">
             <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
             <span class="table-cell-domain">${d.domain}</span>
             <span class="table-cell-duration">${formatDuration(d.duration)}</span>
@@ -296,6 +330,150 @@
         `;
       }).join('')}
     `;
+
+    container.querySelectorAll('.domain-row').forEach(row => {
+      row.addEventListener('click', () => {
+        openDomainModal(row.dataset.domain);
+      });
+    });
+  }
+
+  // 域名详情弹窗
+  function openDomainModal(domain) {
+    const overlay = document.getElementById('domain-modal-overlay');
+    document.getElementById('domain-modal-title').textContent = '域名详情 · ' + domain;
+    overlay.classList.remove('hidden');
+    renderDomainModal(domain);
+  }
+
+  function closeDomainModal() {
+    document.getElementById('domain-modal-overlay').classList.add('hidden');
+  }
+
+  document.getElementById('domain-modal-close').addEventListener('click', closeDomainModal);
+  document.getElementById('domain-modal-overlay').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeDomainModal();
+  });
+
+  async function renderDomainModal(domain) {
+    const dateStr = dayCalendar ? dayCalendar.selectedDate : formatDate(new Date());
+    const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 2000 });
+    const filtered = (sessions || []).filter(s => matchDomain(s.domain, domain)).sort((a, b) => b.startTime - a.startTime);
+
+    if (filtered.length === 0) return;
+
+    const totalMs = filtered.reduce((s, x) => s + (x.duration || 0), 0);
+    const avgMs = totalMs / filtered.length;
+
+    document.getElementById('domain-modal-total').textContent = formatDuration(totalMs);
+    document.getElementById('domain-modal-visits').textContent = filtered.length;
+    document.getElementById('domain-modal-avg').textContent = formatDuration(avgMs);
+
+    const depthSessions = filtered.filter(s => (s.maxScrollDepth || 0) > 0);
+    if (depthSessions.length > 0) {
+      const avgDepth = Math.round(depthSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0) / depthSessions.length);
+      const avgPurity = Math.round(
+        depthSessions.reduce((sum, s) => sum + ((s.visibleDuration || 0) / (s.duration || 1)), 0) / depthSessions.length * 100
+      );
+      const deepCount = depthSessions.filter(s => (s.maxScrollDepth || 0) >= 80).length;
+      document.getElementById('domain-modal-depth').textContent = avgDepth + '%';
+      document.getElementById('domain-modal-purity').textContent = avgPurity + '%';
+      document.getElementById('domain-modal-deep').textContent = deepCount;
+    } else {
+      document.getElementById('domain-modal-depth').textContent = '-';
+      document.getElementById('domain-modal-purity').textContent = '-';
+      document.getElementById('domain-modal-deep').textContent = '0';
+    }
+
+    // 渲染折线图
+    renderDomainModalChart(filtered);
+
+    // 渲染时间线
+    document.getElementById('domain-modal-timeline').innerHTML = renderDomainTimelineItems(filtered);
+  }
+
+  function renderDomainModalChart(sessions) {
+    destroyChart('domainModal');
+    const canvas = document.getElementById('domain-modal-chart');
+    if (!canvas) return;
+
+    const byHour = new Array(24).fill(0);
+    sessions.forEach(s => {
+      const h = new Date(s.startTime).getHours();
+      byHour[h] += (s.duration || 0);
+    });
+
+    const labels = byHour.map((_, i) => `${String(i).padStart(2, '0')}:00`);
+    const data = byHour.map(ms => Math.round(ms / 60000));
+
+    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#3b82f6';
+    const themeRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '59,130,246';
+
+    chartInstances.domainModal = new Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          label: '分钟',
+          data,
+          borderColor: themeColor,
+          backgroundColor: `rgba(${themeRgb},0.15)`,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 3,
+          pointHoverRadius: 6,
+          pointBackgroundColor: themeColor,
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            grid: { display: false },
+            ticks: { color: 'rgba(148,163,184,0.4)', font: { size: 10 }, maxTicksLimit: 12 }
+          },
+          y: {
+            beginAtZero: true,
+            grid: { color: 'rgba(148,163,184,0.08)' },
+            ticks: { color: 'rgba(148,163,184,0.4)', font: { size: 10 } }
+          }
+        }
+      }
+    });
+  }
+
+  function renderDomainTimelineItems(sessions) {
+    return sessions.map(s => {
+      const date = new Date(s.startTime);
+      const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+      const maxDepth = s.maxScrollDepth || 0;
+      const depthClass = maxDepth >= 80 ? 'depth-high' : (maxDepth >= 30 ? 'depth-medium' : 'depth-low');
+      const depthHtml = maxDepth > 0 ? `
+        <div class="depth-bar">
+          <div class="depth-track"><div class="depth-fill ${depthClass}" style="width:${maxDepth}%"></div></div>
+          <span class="depth-label">${maxDepth}%</span>
+        </div>
+      ` : '';
+      const url = s.url || '';
+      const displayUrl = url.length > 70 ? url.slice(0, 70) + '...' : url;
+      const urlHtml = url ? `<div class="timeline-url"><a href="${url}" target="_blank" rel="noopener noreferrer" title="${url}">${displayUrl}</a></div>` : '';
+      return `
+        <div class="timeline-item">
+          <div class="timeline-time">${timeStr}</div>
+          <div class="timeline-body">
+            <div class="timeline-title">${s.title || s.domain}</div>
+            ${urlHtml}
+            <div class="timeline-summary">${s.summary || ''}</div>
+            ${(s.keywords || []).length ? `<div class="timeline-keywords">${s.keywords.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
+            ${depthHtml}
+          </div>
+          <div style="white-space:nowrap;font-size:12px;color:rgba(148,163,184,0.6)">${formatDuration(s.duration || 0)}</div>
+        </div>
+      `;
+    }).join('');
   }
 
   function applyDayCategoryFilter(cat) {
@@ -387,9 +565,9 @@
     const avgDuration = Math.round(totalDuration / 7);
     const topCat = Object.entries(allCategoryBreakdown).sort((a, b) => b[1] - a[1])[0];
 
-    document.getElementById('week-total').textContent = formatDuration(totalDuration);
-    document.getElementById('week-avg').textContent = formatDuration(avgDuration);
-    document.getElementById('week-active-days').textContent = `${activeDays}/7`;
+    animateDuration(document.getElementById('week-total'), totalDuration);
+    animateDuration(document.getElementById('week-avg'), avgDuration);
+    animateNumber(document.getElementById('week-active-days'), activeDays, 800, '/7');
     document.getElementById('week-top-cat').textContent = topCat ? topCat[0] : '-';
 
     currentWeekTopDomains = Object.entries(domainMap)
@@ -568,6 +746,11 @@
                 applyWeekCategoryFilter(legendItem.text);
               }
             }
+          },
+          tooltip: {
+            callbacks: {
+              label: (ctx) => `${ctx.label}: ${ctx.parsed} Min`
+            }
           }
         }
       }
@@ -622,263 +805,6 @@
     if (d.includes(q)) return true;
     return false;
   }
-
-  // 上部：加载当日域名列表
-  async function loadDomainList() {
-    const today = formatDate(new Date());
-    const { stats } = await chrome.runtime.sendMessage({ type: 'getDailyStats', date: today });
-    const container = document.getElementById('domain-list-table');
-
-    // 同步分类下拉选项（默认 + 自定义）
-    try {
-      const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
-      const customCats = rules?.categories ? Object.keys(rules.categories) : [];
-      allCategoryNames = [...new Set([...Object.keys(CATEGORY_COLORS), ...customCats])];
-    } catch (e) {
-      // 忽略错误，使用已有分类
-    }
-    let datalist = document.getElementById('cat-datalist');
-    if (!datalist) {
-      datalist = document.createElement('datalist');
-      datalist.id = 'cat-datalist';
-      document.body.appendChild(datalist);
-    }
-    datalist.innerHTML = allCategoryNames.map(name => `<option value="${escapeHtml(name)}">`).join('');
-
-    if (!stats || !stats.topDomains || stats.topDomains.length === 0) {
-      container.innerHTML = '<span class="empty-tip">今日暂无浏览数据</span>';
-      return;
-    }
-
-    container.innerHTML = `
-      <div class="table-row table-header">
-        <span class="table-cell-rank">排名</span>
-        <span class="table-cell-domain">域名</span>
-        <span class="table-cell-duration">停留时长</span>
-        <span class="table-cell-duration">占比</span>
-        <span class="table-cell-cat">分类</span>
-      </div>
-      ${stats.topDomains.map((d, i) => {
-        const color = getCategoryColor(d.category || '其他');
-        const total = stats.topDomains.reduce((s, x) => s + x.duration, 0);
-        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
-        return `
-          <div class="table-row clickable" data-domain="${d.domain}">
-            <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
-            <span class="table-cell-domain">${d.domain}</span>
-            <span class="table-cell-duration">${formatDuration(d.duration)}</span>
-            <span class="table-cell-duration">${pct}%</span>
-            <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
-          </div>
-        `;
-      }).join('')}
-    `;
-
-    container.querySelectorAll('.clickable').forEach(row => {
-      row.addEventListener('click', () => {
-        const domain = row.dataset.domain;
-        // 高亮当前行
-        container.querySelectorAll('.clickable').forEach(r => r.classList.remove('active'));
-        row.classList.add('active');
-        showDomainDetail(domain);
-      });
-    });
-
-    // 默认选中第一条并展示详情
-    const firstRow = container.querySelector('.clickable');
-    if (firstRow) {
-      firstRow.classList.add('active');
-      showDomainDetail(firstRow.dataset.domain);
-    }
-  }
-
-  // 下部：展示域名详情
-  async function showDomainDetail(domain) {
-    currentSelectedDomain = domain;
-    const detailArea = document.getElementById('domain-detail-area');
-
-    const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: '', limit: 2000 });
-    const filtered = (sessions || []).filter(s => matchDomain(s.domain, domain)).sort((a, b) => b.startTime - a.startTime);
-
-    if (filtered.length === 0) {
-      detailArea.classList.add('hidden');
-      return;
-    }
-
-    detailArea.classList.remove('hidden');
-
-    const totalMs = filtered.reduce((s, x) => s + (x.duration || 0), 0);
-    const avgMs = totalMs / filtered.length;
-
-    document.getElementById('domain-total').textContent = formatDuration(totalMs);
-    document.getElementById('domain-visits').textContent = filtered.length;
-    document.getElementById('domain-avg').textContent = formatDuration(avgMs);
-
-    // 阅读质量统计
-    const depthSessions = filtered.filter(s => (s.maxScrollDepth || 0) > 0);
-    if (depthSessions.length > 0) {
-      const avgDepth = Math.round(depthSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0) / depthSessions.length);
-      const avgPurity = Math.round(
-        depthSessions.reduce((sum, s) => sum + ((s.visibleDuration || 0) / (s.duration || 1)), 0) / depthSessions.length * 100
-      );
-      const deepCount = depthSessions.filter(s => (s.maxScrollDepth || 0) >= 80).length;
-      document.getElementById('domain-avg-depth').textContent = avgDepth + '%';
-      document.getElementById('domain-avg-purity').textContent = avgPurity + '%';
-      document.getElementById('domain-deep-count').textContent = deepCount;
-    } else {
-      document.getElementById('domain-avg-depth').textContent = '-';
-      document.getElementById('domain-avg-purity').textContent = '-';
-      document.getElementById('domain-deep-count').textContent = '0';
-    }
-
-    renderDomainChart(filtered);
-    renderDomainTimeline(filtered.slice(0, 20));
-  }
-
-  function renderDomainChart(sessions) {
-    destroyChart('domain');
-    const canvas = document.getElementById('domain-chart');
-    if (!canvas) return;
-
-    const byDate = {};
-    const today = new Date();
-    for (let i = 29; i >= 0; i--) {
-      const d = formatDate(addDays(today, -i));
-      byDate[d] = 0;
-    }
-
-    sessions.forEach(s => {
-      const d = new Date(s.startTime).toISOString().split('T')[0];
-      if (byDate[d] !== undefined) byDate[d] += (s.duration || 0);
-    });
-
-    const labels = Object.keys(byDate);
-    const data = Object.values(byDate).map(ms => Math.round(ms / 60000));
-
-    chartInstances.domain = new Chart(canvas, {
-      type: 'line',
-      data: {
-        labels: labels.map((d, i) => i % 5 === 0 ? d.slice(5) : ''),
-        datasets: [{
-          label: '停留时长（分钟）',
-          data,
-          borderColor: getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#3b82f6',
-          backgroundColor: `rgba(${getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '59,130,246'},0.15)`,
-          fill: true,
-          tension: 0.4,
-          pointRadius: 3,
-          pointHoverRadius: 6
-        }]
-      },
-      options: {
-        ...CHART_OPTIONS_BASE,
-        plugins: {
-          ...CHART_OPTIONS_BASE.plugins,
-          tooltip: {
-            ...CHART_OPTIONS_BASE.plugins.tooltip,
-            callbacks: {
-              label: function(context) {
-                return context.dataset.label + ': ' + context.parsed.y + ' Min';
-              }
-            }
-          }
-        }
-      }
-    });
-  }
-
-  function renderDomainTimeline(sessions) {
-    const container = document.getElementById('domain-timeline');
-    container.innerHTML = sessions.map(s => {
-      const date = new Date(s.startTime);
-      const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-      const maxDepth = s.maxScrollDepth || 0;
-      const depthClass = maxDepth >= 80 ? 'depth-high' : (maxDepth >= 30 ? 'depth-medium' : 'depth-low');
-      const depthHtml = maxDepth > 0 ? `
-        <div class="depth-bar">
-          <div class="depth-track">
-            <div class="depth-fill ${depthClass}" style="width:${maxDepth}%"></div>
-          </div>
-          <span class="depth-label">${maxDepth}%</span>
-        </div>
-      ` : '';
-      const url = s.url || '';
-      const displayUrl = url.length > 70 ? url.slice(0, 70) + '...' : url;
-      const urlHtml = url ? `
-        <div class="timeline-url">
-          <a href="${url}" target="_blank" rel="noopener noreferrer" title="${url}">${displayUrl}</a>
-        </div>
-      ` : '';
-      return `
-        <div class="timeline-item">
-          <div class="timeline-time">${timeStr}</div>
-          <div class="timeline-body">
-            <div class="timeline-title">${s.title || s.domain}</div>
-            ${urlHtml}
-            <div class="timeline-summary">${s.summary || ''}</div>
-            ${(s.keywords || []).length ? `<div class="timeline-keywords">${s.keywords.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
-            ${depthHtml}
-          </div>
-          <div style="white-space:nowrap;font-size:12px;color:rgba(148,163,184,0.6)">${formatDuration(s.duration || 0)}</div>
-        </div>
-      `;
-    }).join('');
-  }
-
-  // 自动补全
-  async function updateDomainSuggest(keyword) {
-    const list = document.getElementById('domain-suggest');
-    if (!keyword || keyword.length < 2) {
-      list.classList.add('hidden');
-      return;
-    }
-
-    if (allDomainNames.length === 0) {
-      const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: '', limit: 2000 });
-      const set = new Set((sessions || []).map(s => s.domain).filter(Boolean));
-      allDomainNames = Array.from(set).sort();
-    }
-
-    const matches = allDomainNames.filter(d => d.toLowerCase().includes(keyword.toLowerCase())).slice(0, 8);
-    if (matches.length === 0) {
-      list.classList.add('hidden');
-      return;
-    }
-
-    list.innerHTML = matches.map(d => `<li data-domain="${d}">${d}</li>`).join('');
-    list.classList.remove('hidden');
-
-    list.querySelectorAll('li').forEach(li => {
-      li.addEventListener('click', () => {
-        const domain = li.dataset.domain;
-        document.getElementById('domain-input').value = domain;
-        list.classList.add('hidden');
-        showDomainDetail(domain);
-      });
-    });
-  }
-
-  document.getElementById('domain-search').addEventListener('click', () => {
-    const domain = document.getElementById('domain-input').value.trim();
-    if (domain) showDomainDetail(domain);
-  });
-
-  document.getElementById('domain-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
-      document.getElementById('domain-suggest').classList.add('hidden');
-      document.getElementById('domain-search').click();
-    }
-  });
-
-  document.getElementById('domain-input').addEventListener('input', e => {
-    updateDomainSuggest(e.target.value.trim());
-  });
-
-  document.addEventListener('click', e => {
-    if (!e.target.closest('.search-box')) {
-      document.getElementById('domain-suggest').classList.add('hidden');
-    }
-  });
 
   // ==================== 灵感碎片视图 ====================
   let currentSnippetKeyword = '';
@@ -2368,5 +2294,412 @@ ${fragments}
   loadThemeColor().then(() => {
     loadDayView(formatDate(currentDate));
   });
+
+  // ==================== 时光回溯弹窗（横向时间线） ====================
+
+  let currentTimelineSessions = [];
+  let currentTimelineDateStr = '';
+  let timelineZoom = 1;          // 1 = 全天可见，>1 放大
+  let timelinePan = 0;           // 0 ~ 1，可见窗口左边界在全天中的比例
+  let isTimelineDragging = false;
+  let timelineDragStartX = 0;
+  let timelineDragStartPan = 0;
+
+  // 悬浮按钮打开弹窗
+  document.getElementById('btn-timeline-float').addEventListener('click', () => {
+    timelineZoom = 1;
+    timelinePan = 0;
+    openTimelineModal(formatDate(currentDate));
+  });
+
+  // 关闭弹窗
+  document.getElementById('timeline-modal-close').addEventListener('click', closeTimelineModal);
+  document.getElementById('timeline-modal').addEventListener('click', (e) => {
+    if (e.target.id === 'timeline-modal') closeTimelineModal();
+  });
+
+  // 缩放按钮
+  document.getElementById('timeline-zoom-in').addEventListener('click', () => {
+    setTimelineZoom(timelineZoom * 1.5);
+  });
+  document.getElementById('timeline-zoom-out').addEventListener('click', () => {
+    setTimelineZoom(timelineZoom / 1.5);
+  });
+  document.getElementById('timeline-zoom-reset').addEventListener('click', () => {
+    setTimelineZoom(1);
+    timelinePan = 0;
+    renderTimelineView();
+  });
+
+  function setTimelineZoom(z) {
+    timelineZoom = Math.max(1, Math.min(24, z));
+    const maxPan = Math.max(0, 1 - 1 / timelineZoom);
+    timelinePan = Math.max(0, Math.min(maxPan, timelinePan));
+    document.getElementById('timeline-zoom-label').textContent = timelineZoom.toFixed(1) + 'x';
+    renderTimelineView();
+  }
+
+  function openTimelineModal(dateStr) {
+    currentTimelineDateStr = dateStr;
+    document.getElementById('timeline-modal-date').textContent = dateStr === formatDate(new Date()) ? '今日' : dateStr;
+    document.getElementById('timeline-modal').classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+    document.getElementById('timeline-zoom-label').textContent = timelineZoom.toFixed(1) + 'x';
+    document.getElementById('timeline-h-detail').classList.add('hidden');
+    renderHorizontalTimeline(dateStr);
+  }
+
+  function closeTimelineModal() {
+    document.getElementById('timeline-modal').classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  async function renderHorizontalTimeline(dateStr) {
+    const pointsContainer = document.getElementById('timeline-h-points');
+    pointsContainer.innerHTML = '<span style="color:rgba(148,163,184,0.4);font-size:13px;padding-top:80px;display:block;text-align:center;">加载中...</span>';
+
+    const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 });
+    const list = sessions || [];
+    currentTimelineSessions = list;
+
+    if (list.length === 0) {
+      pointsContainer.innerHTML = '<span style="color:rgba(148,163,184,0.4);font-size:13px;padding-top:80px;display:block;text-align:center;">当日无浏览数据</span>';
+      document.getElementById('timeline-range-hint').textContent = '全天 00:00 ~ 24:00';
+      return;
+    }
+
+    list.sort((a, b) => a.startTime - b.startTime);
+    renderTimelineView();
+  }
+
+  function renderTimelineView() {
+    const pointsContainer = document.getElementById('timeline-h-points');
+    const detailPanel = document.getElementById('timeline-h-detail');
+    const track = document.getElementById('timeline-h-track');
+    detailPanel.classList.add('hidden');
+
+    const list = currentTimelineSessions;
+    if (!list || list.length === 0) return;
+
+    // 计算全天范围
+    const dayStart = new Date(list[0].startTime);
+    dayStart.setHours(0, 0, 0, 0);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setHours(24, 0, 0, 0);
+    const dayMs = dayEnd - dayStart;
+
+    // 可见窗口
+    const windowSize = 1 / timelineZoom; // 全天比例
+    const maxPan = Math.max(0, 1 - windowSize);
+    timelinePan = Math.max(0, Math.min(maxPan, timelinePan));
+    const visibleStart = timelinePan;
+    const visibleEnd = timelinePan + windowSize;
+    const visibleStartMs = dayStart.getTime() + visibleStart * dayMs;
+    const visibleEndMs = dayStart.getTime() + visibleEnd * dayMs;
+
+    // 更新范围提示
+    const fmtTime = (ms) => {
+      const totalMinutes = Math.round((ms - dayStart.getTime()) / 60000);
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      return `${String(Math.min(24, h)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    };
+    document.getElementById('timeline-range-hint').textContent =
+      `${fmtTime(visibleStartMs)} ~ ${fmtTime(visibleEndMs)}`;
+
+    // 过滤可见点
+    const visiblePoints = list.map((s, idx) => {
+      const ratio = (s.startTime - dayStart.getTime()) / dayMs;
+      return { idx, session: s, ratio };
+    }).filter(p => p.ratio >= visibleStart && p.ratio <= visibleEnd);
+
+    // 密度分层：将点分配到不同层，避免水平重叠
+    // 每层记录最后一个点的 ratio 位置
+    const MIN_GAP = 0.018; // 最小水平间距（全天比例），约 26分钟
+    const layers = []; // 每层是 { lastRatio, points: [{ idx, ratio, layerIdx }] }
+
+    visiblePoints.forEach(p => {
+      let placed = false;
+      for (let li = 0; li < layers.length; li++) {
+        const layer = layers[li];
+        if (p.ratio - layer.lastRatio >= MIN_GAP) {
+          layer.lastRatio = p.ratio;
+          layer.points.push({ ...p, layerIdx: li });
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        layers.push({ lastRatio: p.ratio, points: [{ ...p, layerIdx: layers.length }] });
+      }
+    });
+
+    // 渲染时间刻度
+    renderTimelineTicks(visibleStart, visibleEnd);
+
+    // 渲染点：轨道高320px，中心线固定在200px（下半120px留作水面），点集中在上半区
+    const trackHeight = track.offsetHeight || 320;
+    const trackWidth = track.offsetWidth || 800;
+    const centerY = 200; // 固定中心线位置，下半120px为水面
+    const layerOffset = 18;
+    const baseLift = 10;
+
+    // 先计算所有点坐标（用于 SVG 河流）
+    const sortedPoints = [];
+
+    let html = '';
+    layers.forEach(layer => {
+      layer.points.forEach(p => {
+        const s = p.session;
+        const color = getCategoryColor(s.category || '其他');
+        const date = new Date(s.startTime);
+        const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+        const domain = (s.domain || '未知').replace(/^www\./, '');
+        const localRatio = (p.ratio - visibleStart) / windowSize;
+        const leftPercent = Math.max(0, Math.min(100, localRatio * 100));
+        const topPx = centerY - baseLift - p.layerIdx * layerOffset;
+        const svgX = (leftPercent / 100) * trackWidth;
+
+        sortedPoints.push({ leftPercent, topPx, svgX, layerIdx: p.layerIdx, idx: p.idx });
+
+        html += `
+          <div class="timeline-h-point" data-idx="${p.idx}" style="--point-color:${color};left:${leftPercent}%;top:${topPx}px">
+            <div class="timeline-h-tooltip">${timeStr} · ${escapeHtml(domain)}</div>
+            <div class="timeline-h-dot"></div>
+          </div>
+        `;
+      });
+    });
+
+    pointsContainer.innerHTML = html;
+
+    // 渲染 SVG 河流曲线
+    renderTimelineRiverSVG(sortedPoints, trackWidth, trackHeight, centerY);
+
+    // 绑定点击
+    pointsContainer.querySelectorAll('.timeline-h-point').forEach(pt => {
+      pt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const idx = parseInt(pt.dataset.idx);
+        const session = currentTimelineSessions[idx];
+        if (session) showTimelineDetail(session, pt);
+      });
+    });
+  }
+
+  function renderTimelineRiverSVG(sortedPoints, trackWidth, trackHeight, centerY) {
+    const svg = document.getElementById('timeline-h-svg');
+    if (!svg || sortedPoints.length === 0) {
+      if (svg) svg.innerHTML = svg.querySelector('defs') ? '' : '';
+      return;
+    }
+
+    // === 密度采样法：将时间轴分槽，计算每槽密度，再平滑插值 ===
+    const SAMPLES = 40;
+    const slotW = trackWidth / SAMPLES;
+
+    // 1. 按时间排序并计算每槽的原始密度（最大层数 + 1）
+    sortedPoints.sort((a, b) => a.svgX - b.svgX);
+    const rawDensity = new Array(SAMPLES).fill(0);
+    for (const p of sortedPoints) {
+      const idx = Math.min(SAMPLES - 1, Math.max(0, Math.floor(p.svgX / slotW)));
+      rawDensity[idx] = Math.max(rawDensity[idx], p.layerIdx + 1);
+    }
+
+    // 2. 滑动平均平滑（窗口 5），让密度曲线更自然
+    const smoothed = [];
+    for (let i = 0; i < SAMPLES; i++) {
+      let sum = 0, count = 0;
+      for (let j = -2; j <= 2; j++) {
+        const idx = i + j;
+        if (idx >= 0 && idx < SAMPLES) { sum += rawDensity[idx]; count++; }
+      }
+      smoothed.push(count ? sum / count : 0);
+    }
+
+    // 3. 限制最大高度：顶部留 12px 边距，避免截断
+    const maxDensity = Math.max(...smoothed, 1);
+    const maxRiverHeight = centerY - 12; // 200 - 12 = 188px 最大高度
+    const scale = maxRiverHeight / maxDensity;
+
+    // 4. 生成采样点坐标
+    const samples = [];
+    for (let i = 0; i < SAMPLES; i++) {
+      const x = (i + 0.5) * slotW;
+      const d = smoothed[i];
+      // 密度 > 0.3 才抬升，否则贴中心线
+      const y = d > 0.3 ? centerY - d * scale : centerY;
+      samples.push({ x, y });
+    }
+
+    // 5. 用三次贝塞尔曲线（C）生成平滑路径
+    let upperPath = `M ${samples[0].x} ${samples[0].y}`;
+    for (let i = 1; i < samples.length; i++) {
+      const p0 = samples[i - 1];
+      const p1 = samples[i];
+      const dx = p1.x - p0.x;
+      // 控制点保持水平切线，避免波浪溢出
+      const cp1x = p0.x + dx * 0.4;
+      const cp1y = p0.y;
+      const cp2x = p1.x - dx * 0.4;
+      const cp2y = p1.y;
+      upperPath += ` C ${cp1x} ${cp1y} ${cp2x} ${cp2y} ${p1.x} ${p1.y}`;
+    }
+
+    // 6. 闭合河流填充路径
+    const riverPath = `${upperPath} L ${samples[samples.length - 1].x} ${centerY} L ${samples[0].x} ${centerY} Z`;
+
+    // 7. 渲染 SVG
+    svg.setAttribute('viewBox', `0 0 ${trackWidth} ${trackHeight}`);
+    const defs = svg.querySelector('defs');
+    svg.innerHTML = '';
+    if (defs) svg.appendChild(defs);
+
+    const fillPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    fillPath.setAttribute('d', riverPath);
+    fillPath.setAttribute('fill', 'url(#riverGrad)');
+    fillPath.setAttribute('stroke', 'none');
+    svg.appendChild(fillPath);
+
+    const glowPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    glowPath.setAttribute('d', upperPath);
+    glowPath.setAttribute('fill', 'none');
+    glowPath.setAttribute('stroke', 'url(#lineGrad)');
+    glowPath.setAttribute('stroke-width', '2');
+    glowPath.setAttribute('stroke-linecap', 'round');
+    glowPath.setAttribute('stroke-linejoin', 'round');
+    glowPath.setAttribute('filter', 'drop-shadow(0 0 4px rgba(var(--theme-color-rgb,59,130,246),0.5))');
+    svg.appendChild(glowPath);
+  }
+
+  function renderTimelineTicks(visibleStart, visibleEnd) {
+    const ticksContainer = document.getElementById('timeline-h-ticks');
+    const windowSize = visibleEnd - visibleStart;
+    // 根据窗口大小决定刻度间隔
+    let interval;
+    if (windowSize >= 0.9) interval = 1 / 6;      // 4小时
+    else if (windowSize >= 0.4) interval = 1 / 12; // 2小时
+    else if (windowSize >= 0.2) interval = 1 / 24; // 1小时
+    else interval = 1 / 48; // 30分钟
+
+    let html = '';
+    const startTick = Math.ceil(visibleStart / interval) * interval;
+    for (let t = startTick; t <= visibleEnd; t += interval) {
+      const localRatio = (t - visibleStart) / windowSize;
+      const leftPercent = Math.max(0, Math.min(100, localRatio * 100));
+      const h = Math.floor(t * 24);
+      const m = Math.floor((t * 24 - h) * 60);
+      const label = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+      html += `
+        <div class="timeline-h-tick" style="left:${leftPercent}%"></div>
+        <div class="timeline-h-tick-label" style="left:${leftPercent}%">${label}</div>
+      `;
+    }
+    ticksContainer.innerHTML = html;
+  }
+
+  function showTimelineDetail(session, pointEl) {
+    document.querySelectorAll('.timeline-h-point').forEach(p => p.classList.remove('active'));
+    pointEl.classList.add('active');
+
+    const detailPanel = document.getElementById('timeline-h-detail');
+    const color = getCategoryColor(session.category || '其他');
+    const colorBg = color + '18';
+    const date = new Date(session.startTime);
+    const timeStr = `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+    const maxDepth = session.maxScrollDepth || 0;
+    const depthColor = maxDepth >= 80 ? '#22c55e' : (maxDepth >= 30 ? '#eab308' : '#ef4444');
+    const durationStr = formatDuration(session.duration || 0);
+    const domain = session.domain || '未知';
+    const title = session.title || domain;
+    const summary = session.summary || '';
+    const url = session.url || '';
+    const keywords = (session.keywords || []).slice(0, 8);
+
+    detailPanel.innerHTML = `
+      <div class="timeline-detail-header">
+        <span class="detail-cat" style="background:${colorBg};color:${color}">${escapeHtml(session.category || '其他')}</span>
+        <span class="timeline-detail-title" title="${escapeAttr(title)}">${escapeHtml(title)}</span>
+      </div>
+      <div class="timeline-detail-meta">
+        <span>🕐 ${timeStr}</span>
+        <span>⏱ ${durationStr}</span>
+        <span>🌐 ${escapeHtml(domain)}</span>
+      </div>
+      ${summary ? `<div class="timeline-detail-summary">${escapeHtml(summary)}</div>` : ''}
+      ${url ? `<div class="timeline-detail-url"><a href="${url}" target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a></div>` : ''}
+      ${maxDepth > 0 ? `
+      <div class="timeline-detail-depth">
+        <div class="timeline-detail-depth-track">
+          <div class="timeline-detail-depth-fill" style="width:${maxDepth}%;background:${depthColor}"></div>
+        </div>
+        <span class="timeline-detail-depth-label">阅读深度 ${maxDepth}%</span>
+      </div>
+      ` : ''}
+      ${keywords.length > 0 ? `<div class="timeline-detail-keywords">${keywords.map(k => `<span>${escapeHtml(k)}</span>`).join('')}</div>` : ''}
+    `;
+
+    detailPanel.classList.remove('hidden');
+  }
+
+  // ==================== 拖拽平移 ====================
+  const trackEl = document.getElementById('timeline-h-track');
+
+  trackEl.addEventListener('mousedown', (e) => {
+    if (e.target.closest('.timeline-h-point')) return; // 点击点时不拖拽
+    isTimelineDragging = true;
+    timelineDragStartX = e.clientX;
+    timelineDragStartPan = timelinePan;
+    trackEl.classList.add('dragging');
+    e.preventDefault();
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if (!isTimelineDragging) return;
+    const trackWidth = trackEl.offsetWidth;
+    const dx = e.clientX - timelineDragStartX;
+    const deltaRatio = dx / trackWidth; // 轨道宽度上的移动比例
+    // 实际全天中的比例变化需要考虑 zoom
+    const newPan = timelineDragStartPan - deltaRatio / timelineZoom;
+    const windowSize = 1 / timelineZoom;
+    const maxPan = Math.max(0, 1 - windowSize);
+    timelinePan = Math.max(0, Math.min(maxPan, newPan));
+    renderTimelineView();
+  });
+
+  document.addEventListener('mouseup', () => {
+    if (isTimelineDragging) {
+      isTimelineDragging = false;
+      trackEl.classList.remove('dragging');
+    }
+  });
+
+  // 滚轮缩放（以轨道中心为基准）
+  trackEl.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? 0.85 : 1.15;
+    const oldZoom = timelineZoom;
+    const newZoom = Math.max(1, Math.min(24, oldZoom * delta));
+    if (newZoom === oldZoom) return;
+
+    // 以鼠标位置为中心缩放
+    const rect = trackEl.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseRatio = mouseX / rect.width; // 0~1，鼠标在轨道上的位置
+
+    // 鼠标对应的可见窗口内比例
+    const visibleWindow = 1 / oldZoom;
+    const mouseVisibleRatio = timelinePan + mouseRatio * visibleWindow;
+
+    // 新 zoom 下，保持鼠标位置对应的时间不变
+    const newVisibleWindow = 1 / newZoom;
+    const newPan = mouseVisibleRatio - mouseRatio * newVisibleWindow;
+    const maxPan = Math.max(0, 1 - newVisibleWindow);
+
+    timelineZoom = newZoom;
+    timelinePan = Math.max(0, Math.min(maxPan, newPan));
+    document.getElementById('timeline-zoom-label').textContent = timelineZoom.toFixed(1) + 'x';
+    renderTimelineView();
+  }, { passive: false });
 
 })();
