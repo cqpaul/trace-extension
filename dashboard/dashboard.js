@@ -1026,8 +1026,14 @@
   function loadGuideView() {
     const container = document.getElementById('guide-content');
     container.innerHTML = `
+      <!-- 产品标语 -->
+      <div class="guide-hero">
+        <div class="guide-hero-title">◉ Trace（迹溯）— 让时光有迹可循</div>
+        <div class="guide-hero-subtitle">一款静默运行、隐私优先的浏览器时光追踪插件，用优雅的方式帮你看见自己的数字足迹</div>
+      </div>
+
       <div class="guide-section">
-        <h3>✨ 产品亮点</h3>
+        <h3>✨ 核心亮点</h3>
         <div class="guide-cards">
           <div class="guide-card">
             <div class="guide-card-icon">🔍</div>
@@ -1035,19 +1041,29 @@
             <div class="guide-card-desc">自动追踪网页浏览时长，切换标签页即自动切分会话，无需手动打卡。AFK 智能检测，离开电脑自动暂停，数据真实可靠。</div>
           </div>
           <div class="guide-card">
-            <div class="guide-card-icon">📊</div>
-            <div class="guide-card-title">智能分类管理</div>
-            <div class="guide-card-desc">可视化分类规则编辑器，支持域名匹配（精确/后缀）和页面关键词匹配双重规则。自定义分类可拖拽调整优先级，排在前面的分类优先命中，精准归档你的浏览轨迹。</div>
-          </div>
-          <div class="guide-card">
             <div class="guide-card-icon">📖</div>
             <div class="guide-card-title">阅读深度雷达</div>
-            <div class="guide-card-desc">独家追踪滚动深度、注意力纯度、深度阅读次数，量化你的真实阅读投入。在域名详情页查看任意网站的历史阅读质量趋势。</div>
+            <div class="guide-card-desc">独家追踪滚动深度、注意力纯度、深度阅读次数，量化你的真实阅读投入。在域名详情弹窗查看阅读质量趋势与时光回溯。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">🕸️</div>
+            <div class="guide-card-title">知识图谱</div>
+            <div class="guide-card-desc">将浏览轨迹可视化为个人知识网络，节点大小代表停留时长，连线粗细代表跳转频次，颜色区分分类，直观呈现你的知识探索脉络。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">🌊</div>
+            <div class="guide-card-title">时光回溯</div>
+            <div class="guide-card-desc">以可交互时间轴的形式重温一天的浏览旅程，轨迹河流连接全天路径，波峰代表繁忙时段，点击节点查看详情，让回忆有迹可循。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">💡</div>
             <div class="guide-card-title">灵感捕手</div>
             <div class="guide-card-desc">选中文字并复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词，构建你的个人知识库。支持按日期/关键词筛选和 CSV 导出。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">🤖</div>
+            <div class="guide-card-title">AI 智能赋能</div>
+            <div class="guide-card-desc">AI 日报/周报自动生成浏览总结，灵感碎片智能汇总提炼观点，知识图谱 AI 洞察分析知识结构，AI 自动分类域名，让数据真正为你所用。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🔄</div>
@@ -1067,23 +1083,35 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">📅 日视图</div>
-            <div class="guide-item-desc">选择任意日期，查看当日总时长、访问网站数、浏览页面数和主要分类。24 小时分类堆叠柱状图直观展示全天活跃分布，下方域名排行展示各网站停留时长与占比。单击柱状图图例中的分类，可过滤只查看该分类的域名排行；双击图例取消过滤。</div>
+            <div class="guide-item-desc">选择任意日期，查看当日总时长、访问网站数、浏览页面数和主要分类。24 小时分类堆叠柱状图直观展示全天活跃分布，下方域名排行展示各网站停留时长与占比。单击柱状图图例中的分类，可过滤只查看该分类的域名排行；双击图例取消过滤。点击「📷 今日印记」可生成精美的分享卡片。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📊 周视图</div>
             <div class="guide-item-desc">查看最近 7 天的趋势对比柱状图和分类时长汇总饼图。点击柱状图可直接下钻到对应单日。单击任意一张图表的图例分类，两张图表会同步联动过滤，只显示该分类的数据；双击图例恢复全部分类展示。</div>
           </div>
           <div class="guide-item">
-            <div class="guide-item-title">🌐 域名详情</div>
-            <div class="guide-item-desc">展示今日访问域名列表及排名，点击任意域名可查看累计时长、访问次数、平均停留等核心指标，以及阅读深度雷达（平均阅读深度 / 注意力纯度 / 深度阅读次数）和近 30 天趋势图。下方内容摘要时间线记录该域名下的所有灵感碎片。域名分类由「分类管理」页面自动根据规则匹配。</div>
+            <div class="guide-item-title">🕸️ 知识图谱</div>
+            <div class="guide-item-desc">基于最近 7 天浏览记录自动构建个人知识网络。圆点（节点）代表网站，越大说明停留越久；连线（边）代表网站间跳转，越粗说明跳转越频繁。支持滚轮缩放、拖拽平移、点击节点查看详情与邻居。点击「✨ AI 洞察」可让 AI 深度分析你的知识结构与探索模式。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🌊 时光回溯</div>
+            <div class="guide-item-desc">在日视图点击右下角的「🌊 时光回溯」按钮，打开沉浸式时间轴弹窗。横向轨道展示全天浏览路径，轨迹河流连接各时段，彩色圆点代表单次会话。支持滚轮缩放、拖拽平移、点击圆点查看域名详情与阅读深度。让一天的浏览旅程像电影一样在眼前展开。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🌐 域名详情弹窗</div>
+            <div class="guide-item-desc">在日视图的域名排行中点击任意域名，弹出详情面板。展示累计时长、访问次数、平均停留、阅读深度、注意力纯度、深度阅读次数等 6 大核心指标，以及今日 24 小时活跃趋势图和完整浏览时间线。时间线中的每个会话都可点击打开原页面。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🏷️ 分类管理</div>
-            <div class="guide-item-desc">可视化编辑网站分类规则。每个分类支持配置「匹配域名」（精确匹配或后缀匹配，如 .github.com 匹配所有子域名）和「匹配关键词」（页面正文中包含即命中）。列表从上到下即为匹配优先级，可拖动卡片左侧手柄调整顺序。保存后自动重新分类近 7 天的历史数据。</div>
+            <div class="guide-item-desc">可视化编辑网站分类规则。每个分类支持配置「匹配域名」（精确匹配或后缀匹配，如 .github.com 匹配所有子域名）和「匹配关键词」（页面正文中包含即命中）。列表从上到下即为匹配优先级，可拖动卡片左侧手柄调整顺序。保存后自动重新分类近 7 天的历史数据。点击「🤖 AI分类」可让大模型自动分析未分类域名。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">💡 灵感碎片</div>
-            <div class="guide-item-desc">按关键词或日期筛选已保存的灵感碎片，支持复制内容、打开原页面、删除管理。点击「导出 CSV」可将当前筛选结果导出为表格文件，方便在 Excel / Notion 等工具中二次使用。</div>
+            <div class="guide-item-desc">按关键词或日期筛选已保存的灵感碎片，支持复制内容、打开原页面、删除管理。勾选多选框后点击「✨ AI 汇总」，AI 会为你提炼核心观点与关联关系。点击「导出 CSV」可将当前筛选结果导出为表格文件，方便在 Excel / Notion 等工具中二次使用。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🤖 AI 助手</div>
+            <div class="guide-item-desc">配置大模型 API Key 后，即可在各模块使用 AI 功能：日视图生成 AI 日报、周视图生成 AI 周报、灵感碎片 AI 汇总、知识图谱 AI 洞察、分类管理 AI 自动分类。所有请求直接从浏览器发出，不经过 Trace 服务器，数据仅在本地与模型服务商之间传输。</div>
           </div>
         </div>
       </div>
@@ -1093,7 +1121,11 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">🔌 数据采集开关</div>
-            <div class="guide-item-desc">点击浏览器工具栏的 Trace 图标打开 Popup 面板，在设置页可独立控制四项功能：总追踪开关、Badge 时长显示、阅读深度采集、灵感捕手。随时按需开启或关闭。</div>
+            <div class="guide-item-desc">点击浏览器工具栏的 Trace 图标打开 Popup 面板，在设置页可独立控制五项功能：总追踪开关、Badge 时长显示、阅读深度采集、灵感捕手、AI 功能总开关。随时按需开启或关闭。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🤖 开启 AI 功能</div>
+            <div class="guide-item-desc">在 Popup 设置面板中开启「AI 功能」总开关，然后进入 Dashboard 的「AI 助手」页面配置 API Key。支持阿里百炼、OpenAI 等兼容 OpenAI 接口格式的大模型服务。配置一次，全模块通用。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📤📥 数据导入与导出</div>
@@ -1101,7 +1133,48 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🎨 主题色</div>
-            <div class="guide-item-desc">在 Popup 设置面板中可自定义 Badge 背景色，选择你喜欢的主题颜色，让扩展图标与浏览器风格保持一致。</div>
+            <div class="guide-item-desc">在 Popup 设置面板中可自定义主题颜色，Dashboard 图表、时光回溯、节点高亮等视觉元素将自动适配你的选择。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="guide-section">
+        <h3>🚀 快速开始</h3>
+        <div class="guide-quickstart">
+          <div class="quickstart-step">
+            <div class="quickstart-num">1</div>
+            <div class="quickstart-content">
+              <strong>静默使用</strong>
+              <span>正常浏览网页，Trace 自动在后台记录，无需任何操作</span>
+            </div>
+          </div>
+          <div class="quickstart-step">
+            <div class="quickstart-num">2</div>
+            <div class="quickstart-content">
+              <strong>查看今日</strong>
+              <span>点击工具栏 Trace 图标，浏览当日数据概览与 Top 站点</span>
+            </div>
+          </div>
+          <div class="quickstart-step">
+            <div class="quickstart-num">3</div>
+            <div class="quickstart-content">
+              <strong>深度复盘</strong>
+              <span>打开 Dashboard，探索日视图、知识图谱、时光回溯等深度洞察</span>
+            </div>
+          </div>
+          <div class="quickstart-step">
+            <div class="quickstart-num">4</div>
+            <div class="quickstart-content">
+              <strong>开启灵感捕手</strong>
+              <span>在设置中勾选「启用灵感捕手」，之后选中文字复制即可自动收藏</span>
+            </div>
+          </div>
+          <div class="quickstart-step">
+            <div class="quickstart-num">5</div>
+            <div class="quickstart-content">
+              <strong>配置 AI 助手</strong>
+              <span>填写 API Key，体验 AI 日报、周报、洞察等智能功能</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1971,6 +2044,21 @@
       ]);
       document.getElementById('ai-config-key').value = aiKey || '';
       document.getElementById('ai-config-baseurl').value = aiBaseUrl || '';
+
+      // 更新 AI 状态徽章
+      const statusBadge = document.getElementById('ai-status-badge');
+      if (statusBadge) {
+        if (aiKey && aiModel) {
+          statusBadge.textContent = '已配置';
+          statusBadge.className = 'ai-status-badge configured';
+        } else if (aiKey) {
+          statusBadge.textContent = '待选择模型';
+          statusBadge.className = 'ai-status-badge pending';
+        } else {
+          statusBadge.textContent = '未配置';
+          statusBadge.className = 'ai-status-badge';
+        }
+      }
 
       // 动态获取模型列表并渲染下拉框
       await renderModelOptions(aiKey, aiBaseUrl, aiModel);

@@ -350,27 +350,110 @@
       <!-- AI 助手视图 -->
       <section id="view-ai" class="view-section ai-feature">
         <header class="view-header">
-          <h2>🤖 AI 助手配置</h2>
+          <h2>🤖 AI 助手</h2>
+          <span class="ai-status-badge" id="ai-status-badge">未配置</span>
         </header>
+
+        <!-- AI 能力概览 -->
+        <div class="ai-capabilities-grid">
+          <div class="ai-cap-card" data-cap="daily">
+            <div class="ai-cap-icon">📅</div>
+            <div class="ai-cap-title">AI 日报</div>
+            <div class="ai-cap-desc">在日视图一键生成个性化浏览总结，回顾当天的知识探索旅程</div>
+            <div class="ai-cap-tag">日视图可用</div>
+          </div>
+          <div class="ai-cap-card" data-cap="weekly">
+            <div class="ai-cap-icon">📊</div>
+            <div class="ai-cap-title">AI 周报</div>
+            <div class="ai-cap-desc">周趋势深度分析，发现你的浏览模式与知识关注焦点变化</div>
+            <div class="ai-cap-tag">周视图可用</div>
+          </div>
+          <div class="ai-cap-card" data-cap="snippets">
+            <div class="ai-cap-icon">💡</div>
+            <div class="ai-cap-title">灵感 AI 汇总</div>
+            <div class="ai-cap-desc">多选灵感碎片，AI 自动提炼核心观点、关联关系与可执行洞察</div>
+            <div class="ai-cap-tag">灵感碎片可用</div>
+          </div>
+          <div class="ai-cap-card" data-cap="categorize">
+            <div class="ai-cap-icon">🏷️</div>
+            <div class="ai-cap-title">AI 智能分类</div>
+            <div class="ai-cap-desc">自动分析未分类域名的内容类型，智能归入合适的分类，省时省力</div>
+            <div class="ai-cap-tag">分类管理可用</div>
+          </div>
+          <div class="ai-cap-card" data-cap="insight">
+            <div class="ai-cap-icon">🕸️</div>
+            <div class="ai-cap-title">AI 图谱洞察</div>
+            <div class="ai-cap-desc">基于知识图谱的浏览路径，AI 深度分析你的知识结构与探索模式</div>
+            <div class="ai-cap-tag">知识图谱可用</div>
+          </div>
+        </div>
+
+        <!-- AI 功能特性 -->
         <div class="ai-config-card">
-          <h3>使用说明</h3>
-          <div class="guide-list">
-            <div class="guide-item">
-              <div class="guide-item-title">📅 AI 日报 / 📊 AI 周报</div>
-              <div class="guide-item-desc">在日视图或周视图页面点击「✨ AI 日报/周报」按钮，系统会将你的浏览数据结构化后发送给配置的大模型，生成一段个性化的浏览时光总结。数据仅在你的浏览器与模型服务商之间传输。</div>
+          <h3>✨ AI 能力特性</h3>
+          <div class="ai-feature-grid">
+            <div class="ai-feature-item">
+              <div class="ai-feature-icon">🧠</div>
+              <div class="ai-feature-info">
+                <div class="ai-feature-title">智能总结</div>
+                <div class="ai-feature-desc">大模型自动理解浏览数据上下文，生成有洞察力、有温度的总结文字，而非简单数据罗列</div>
+              </div>
             </div>
-            <div class="guide-item">
-              <div class="guide-item-title">💡 灵感碎片 AI 汇总</div>
-              <div class="guide-item-desc">在灵感碎片视图中，通过勾选框多选碎片，然后点击「✨ AI 汇总」，大模型会为你提炼这些碎片的核心观点、关联关系和 actionable insights。</div>
+            <div class="ai-feature-item">
+              <div class="ai-feature-icon">🔍</div>
+              <div class="ai-feature-info">
+                <div class="ai-feature-title">内容洞察</div>
+                <div class="ai-feature-desc">分析页面关键词、分类分布与浏览路径，发现你潜藏的知识兴趣与信息消费习惯</div>
+              </div>
             </div>
-            <div class="guide-item">
-              <div class="guide-item-title">🔒 隐私说明</div>
-              <div class="guide-item-desc">API Key 和配置信息仅存储在浏览器本地 IndexedDB 中。所有的 AI 请求均直接从浏览器页面发出，不会经过 Trace 的开发者服务器。你也可以随时清除配置。</div>
+            <div class="ai-feature-item">
+              <div class="ai-feature-icon">📝</div>
+              <div class="ai-feature-info">
+                <div class="ai-feature-title">灵感提炼</div>
+                <div class="ai-feature-desc">从碎片化的复制记录中提炼主题脉络，自动识别关联概念，构建知识网络</div>
+              </div>
+            </div>
+            <div class="ai-feature-item">
+              <div class="ai-feature-icon">🔒</div>
+              <div class="ai-feature-info">
+                <div class="ai-feature-title">隐私优先</div>
+                <div class="ai-feature-desc">API Key 仅保存在本地 IndexedDB，AI 请求直接从浏览器发出，不经过任何中间服务器</div>
+              </div>
             </div>
           </div>
         </div>
+
+        <!-- 使用指引 -->
         <div class="ai-config-card">
-          <h3>大模型连接配置</h3>
+          <h3>📖 快速使用指引</h3>
+          <div class="ai-guide-steps">
+            <div class="ai-guide-step">
+              <div class="ai-step-num">1</div>
+              <div class="ai-step-content">
+                <div class="ai-step-title">配置大模型连接</div>
+                <div class="ai-step-desc">在下方填写你的 API Key（支持 OpenAI 格式接口，默认阿里百炼）</div>
+              </div>
+            </div>
+            <div class="ai-guide-step">
+              <div class="ai-step-num">2</div>
+              <div class="ai-step-content">
+                <div class="ai-step-title">选择模型并测试</div>
+                <div class="ai-step-desc">选择适合的模型（推荐 qwen-plus / gpt-4o 等），点击「测试连接」确认可用</div>
+              </div>
+            </div>
+            <div class="ai-guide-step">
+              <div class="ai-step-num">3</div>
+              <div class="ai-step-content">
+                <div class="ai-step-title">在各模块使用 AI</div>
+                <div class="ai-step-desc">前往日视图、周视图、灵感碎片、知识图谱等页面，点击 ✨ AI 按钮即可体验</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 配置区域 -->
+        <div class="ai-config-card">
+          <h3>⚙️ 大模型连接配置</h3>
           <p class="ai-config-hint">所有数据仅在本地处理，API 调用直接由浏览器发起，不经过任何中间服务器。你的 API Key 仅保存在本地 IndexedDB 中。</p>
           <div class="ai-config-form">
             <div class="ai-config-field">
@@ -519,7 +602,7 @@
       <!-- 使用指南 -->
       <section id="view-guide" class="view-section">
         <header class="view-header">
-          <h2>使用指南</h2>
+          <h2>📖 使用指南</h2>
         </header>
         <div id="guide-content" class="guide-content">
           <!-- 动态生成 -->
