@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="dashboard.css">
   <script src="../lib/chart.js"></script>
   <script src="../lib/cytoscape.min.js"></script>
+  <script src="../lib/html-to-image.js"></script>
 </head>
 <body>
   <div class="dashboard-layout">
@@ -70,6 +71,7 @@
           <h2>日视图</h2>
           <div style="display:flex;align-items:center;gap:10px">
             <button id="btn-ai-day" class="btn-primary" title="AI 生成日报">✨ AI 日报</button>
+            <button id="btn-generate-badge" class="btn-primary" title="生成今日印记分享卡片">📷 今日印记</button>
             <div class="date-selector" style="position:relative">
             <div class="custom-date-trigger" id="day-date-trigger">
               <span class="date-text" id="day-date-text">今日</span>
@@ -604,6 +606,11 @@
   </div>
 
   <div id="toast-container" class="toast-container"></div>
+
+  <!-- Badge 预览容器（视口外渲染） -->
+  <div id="badge-preview-wrapper" style="position:fixed;left:-9999px;top:0;z-index:-1;">
+    <div id="badge-preview"></div>
+  </div>
 
   <script src="../lib/marked.min.js"></script>
   <script src="dashboard.js"></script>

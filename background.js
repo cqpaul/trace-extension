@@ -151,7 +151,15 @@ async function loadCustomCategoryRules() {
       req.onsuccess = () => resolve(req.result ? req.result.value : { categories: {}, searchEngines: {} });
       req.onerror = () => reject(req.error);
     });
-    return result || { categories: {}, searchEngines: {} };
+    const rules = result || { categories: {}, searchEngines: {} };
+    // 确保系统默认分类始终存在
+    const DEFAULT_CATS = ['工作', '其他'];
+    for (const cat of DEFAULT_CATS) {
+      if (!rules.categories[cat]) {
+        rules.categories[cat] = { domains: [] };
+      }
+    }
+    return rules;
   } catch (err) {
     console.error('[Trace] Failed to load custom category rules:', err);
     return { categories: {}, searchEngines: {} };
@@ -160,6 +168,13 @@ async function loadCustomCategoryRules() {
 
 async function saveCustomCategoryRules(rules) {
   try {
+    // 保存前强制补全系统默认分类，防止被误删
+    const DEFAULT_CATS = ['工作', '其他'];
+    for (const cat of DEFAULT_CATS) {
+      if (!rules.categories[cat]) {
+        rules.categories[cat] = { domains: [] };
+      }
+    }
     const db = await initDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction('settings', 'readwrite');

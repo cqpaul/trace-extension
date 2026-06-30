@@ -11,11 +11,15 @@
     '监控': '#6b9e8a',
     'AI': '#8a7db8',
     '文档': '#b8986a',
+    '工作': '#5a8fd8',
     '其他': '#6b7280'
   };
   const ALL_CATEGORIES = Object.keys(CATEGORY_COLORS);
   const CAT_COLORS_ARR = ALL_CATEGORIES.map(c => CATEGORY_COLORS[c]);
   let allCategoryNames = [...ALL_CATEGORIES]; // 动态维护所有分类名称（默认 + 自定义）
+
+  // 系统不可删除分类
+  const SYSTEM_CATEGORIES = ['工作', '其他'];
 
   // 动态生成分类颜色（预设分类固定，新分类按名称哈希生成）
   function getCategoryColor(category) {
@@ -148,6 +152,19 @@
       if (progress < 1) {
         requestAnimationFrame(update);
       }
+    }
+    requestAnimationFrame(update);
+  }
+
+  function animateFloat(element, target, decimals = 3, duration = 800) {
+    const startTime = performance.now();
+    function update(currentTime) {
+      const elapsed = currentTime - startTime;
+      const progress = Math.min(elapsed / duration, 1);
+      const ease = 1 - Math.pow(1 - progress, 4);
+      const current = (target * ease).toFixed(decimals);
+      element.textContent = current;
+      if (progress < 1) requestAnimationFrame(update);
     }
     requestAnimationFrame(update);
   }
@@ -1066,10 +1083,7 @@
     try {
       const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
       currentCategoryRules = rules || { categories: {} };
-      // 确保「其他」兜底分类始终存在
-      if (!currentCategoryRules.categories['其他']) {
-        currentCategoryRules.categories['其他'] = { domains: [] };
-      }
+
       // 同步更新全局分类名称列表
       const customCats = Object.keys(currentCategoryRules.categories || {});
       allCategoryNames = [...new Set([...Object.keys(CATEGORY_COLORS), ...customCats])];
@@ -1087,7 +1101,7 @@
 
     if (entries.length === 0) {
       container.innerHTML = `
-        <div class="empty-tip">暂无自定义分类规则</div>
+        <div class="empty-tip">暂无分类规则</div>
         <div class="empty-hint-sub" style="text-align:center;margin-top:16px;color:rgba(148,163,184,0.6)">
           点击右上角「新建分类」添加自定义分类。
         </div>
@@ -1101,27 +1115,32 @@
       const domainCount = domainList.length;
       const color = getCategoryColor(name);
       const domainTags = domainList.map(d => `<span class="domain-tag">${escapeHtml(d)}</span>`).join('');
+      const isSystem = SYSTEM_CATEGORIES.includes(name);
+      const isDeletable = !isSystem;
+      const sourceBadge = isSystem
+        ? '<span class="cat-badge cat-badge-system">系统</span>'
+        : '';
       return `
         <div class="category-card" data-name="${escapeAttr(name)}" data-index="${index}" draggable="true">
           <div class="drag-handle" title="拖动调整优先级">⋮⋮</div>
           <div class="category-view">
             <div class="category-view-main">
               <div class="category-view-left">
-                <span class="category-view-name" style="color:${color}">${escapeHtml(name)}</span>
+                <span class="category-view-name" style="color:${color}">${escapeHtml(name)}${sourceBadge}</span>
                 <span class="category-view-meta">${domainCount} 个域名</span>
               </div>
               <div class="category-view-domains">
                 ${domainTags}
               </div>
               <div class="category-view-actions">
-                <button class="btn-icon btn-edit-cat" title="编辑">✏️</button>
-                ${name === '其他' ? '' : '<button class="btn-icon btn-delete-cat" title="删除">🗑</button>'}
+                <button class="btn-icon btn-edit-cat" title="编辑域名">✏️</button>
+                ${isDeletable ? '<button class="btn-icon btn-delete-cat" title="删除">🗑</button>' : ''}
               </div>
             </div>
           </div>
           <div class="category-edit hidden">
             <div class="category-header">
-              <input type="text" class="cat-name-input" value="${escapeAttr(name)}" placeholder="分类名称">
+              <input type="text" class="cat-name-input" value="${escapeAttr(name)}" placeholder="分类名称" ${isSystem ? 'disabled' : ''}>
               <button class="btn-save-cat btn-primary">保存</button>
               <button class="btn-cancel-cat btn-secondary">取消</button>
             </div>
@@ -1235,8 +1254,9 @@
     });
 
     if (success) {
-      renderCategoryList();
+      await loadCategoriesView();
       showToast('优先级已更新');
+      refreshCurrentView();
     } else {
       showToast('更新失败', 'error');
     }
@@ -1284,8 +1304,11 @@
         return;
       }
 
-      if (oldName === '其他' && newName !== '其他') {
-        showToast('系统默认分类「其他」不可改名', 'error');
+      const isSystem = SYSTEM_CATEGORIES.includes(oldName);
+
+      // 系统分类不可改名
+      if (isSystem && oldName !== newName) {
+        showToast(`「${oldName}」为系统分类，不可改名`, 'error');
         return;
       }
 
@@ -1312,15 +1335,21 @@
 
       if (success) {
         card.dataset.name = newName;
-        renderCategoryList();
+        await loadCategoriesView();
         showToast('保存成功');
+        // 规则变更后刷新当前视图数据
+        refreshCurrentView();
       } else {
         showToast('保存失败', 'error');
       }
     }
 
     if (e.target.classList.contains('btn-delete-cat')) {
-      if (oldName === '其他') { showToast('系统默认分类「其他」不可删除', 'error'); return; }
+      const isSystem = SYSTEM_CATEGORIES.includes(oldName);
+      if (isSystem) {
+        showToast(`「${oldName}」为系统分类，不可删除`, 'error');
+        return;
+      }
       if (!confirm(`确定要删除分类「${oldName}」吗？`)) return;
       delete currentCategoryRules.categories[oldName];
       const { success } = await chrome.runtime.sendMessage({
@@ -1328,8 +1357,9 @@
         rules: currentCategoryRules
       });
       if (success) {
-        loadCategoriesView();
+        await loadCategoriesView();
         showToast('删除成功');
+        refreshCurrentView();
       } else {
         showToast('删除失败', 'error');
       }
@@ -1442,8 +1472,9 @@
       });
 
       if (success) {
-        renderCategoryList();
+        await loadCategoriesView();
         showToast(`AI 分类完成，共归类 ${assignedCount} 个域名`, 'success');
+        refreshCurrentView();
       } else {
         showToast('保存分类规则失败', 'error');
       }
@@ -1454,6 +1485,19 @@
       btn.disabled = false;
       btn.classList.remove('loading');
       btn.textContent = '🤖 AI分类';
+    }
+  }
+
+  // 规则变更后刷新当前数据视图
+  function refreshCurrentView() {
+    const activeNav = document.querySelector('.nav-item.active');
+    const view = activeNav ? activeNav.dataset.view : null;
+    if (!view) return;
+    switch (view) {
+      case 'day': loadDayView(formatDate(currentDate)); break;
+      case 'week': loadWeekView(); break;
+      case 'graph': loadGraphView(); break;
+      case 'snippets': loadSnippetsView(); break;
     }
   }
 
@@ -2826,16 +2870,16 @@ ${fragments}
   }
 
   function renderGraphStats(graphData) {
-    document.getElementById('graph-node-count').textContent = graphData.totalNodes;
-    document.getElementById('graph-edge-count').textContent = graphData.totalEdges;
+    animateNumber(document.getElementById('graph-node-count'), graphData.totalNodes, 800);
+    animateNumber(document.getElementById('graph-edge-count'), graphData.totalEdges, 800);
 
     const topCluster = Object.entries(graphData.clusters).sort((a, b) => b[1] - a[1])[0];
     document.getElementById('graph-top-cluster').textContent = topCluster ? topCluster[0] : '-';
 
     // 密度 = 实际边数 / 最大可能边数
     const maxEdges = graphData.totalNodes * (graphData.totalNodes - 1) / 2;
-    const density = maxEdges > 0 ? (graphData.totalEdges / maxEdges).toFixed(3) : '0';
-    document.getElementById('graph-density').textContent = density;
+    const density = maxEdges > 0 ? (graphData.totalEdges / maxEdges) : 0;
+    animateFloat(document.getElementById('graph-density'), density, 3, 800);
   }
 
   function renderCytoscapeGraph(graphData) {
@@ -3016,6 +3060,37 @@ ${fragments}
       wheelSensitivity: 0.25
     });
 
+    // 入场动画：初始隐藏所有节点和边，布局完成后分批淡入
+    cyInstance.nodes().style('opacity', 0);
+    cyInstance.edges().style('opacity', 0);
+
+    cyInstance.one('layoutstop', () => {
+      const nodes = cyInstance.nodes();
+      const batchSize = 3;
+      const delay = 35;
+      const totalBatches = Math.ceil(nodes.length / batchSize);
+
+      for (let i = 0; i < totalBatches; i++) {
+        const batch = nodes.slice(i * batchSize, (i + 1) * batchSize);
+        setTimeout(() => {
+          batch.animate({
+            style: { opacity: 1 },
+            duration: 380,
+            easing: 'ease-out'
+          });
+        }, i * delay);
+      }
+
+      // 边在所有节点显示完成后淡入
+      setTimeout(() => {
+        cyInstance.edges().animate({
+          style: { opacity: 0.65 },
+          duration: 550,
+          easing: 'ease-out'
+        });
+      }, totalBatches * delay + 250);
+    });
+
     // 交互：点击节点高亮关联网络 + 显示详情
     cyInstance.on('tap', 'node', evt => {
       const node = evt.target;
@@ -3190,5 +3265,244 @@ ${fragments}
       localStorage.setItem('trace_graph_guide_collapsed', guideCard.classList.contains('collapsed'));
     });
   })();
+
+  // ==================== 今日印记 Badge ====================
+
+  async function generateDailyBadge(dateStr) {
+    // 1. 获取当日数据
+    const [{ stats }, { sessions }] = await Promise.all([
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+    ]);
+
+    if (!sessions || sessions.length === 0) {
+      showToast('当日无浏览数据，无法生成印记', 'error');
+      return;
+    }
+
+    // 2. 计算指标
+    const totalDuration = sessions.reduce((s, x) => s + (x.duration || 0), 0);
+    const domains = new Set(sessions.map(s => s.domain).filter(Boolean));
+    const catMap = {};
+    sessions.forEach(s => {
+      const cat = normalizeCategory(s.category);
+      catMap[cat] = (catMap[cat] || 0) + (s.duration || 0);
+    });
+    const topCat = Object.entries(catMap).sort((a, b) => b[1] - a[1])[0]?.[0] || '其他';
+
+    const hourMap = {};
+    sessions.forEach(s => {
+      const h = new Date(s.startTime).getHours();
+      hourMap[h] = (hourMap[h] || 0) + (s.duration || 0);
+    });
+    const peakHour = Object.entries(hourMap).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
+
+    const depthSessions = sessions.filter(s => (s.maxScrollDepth || 0) > 0);
+    const avgDepth = depthSessions.length > 0
+      ? Math.round(depthSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0) / depthSessions.length)
+      : 0;
+
+    // 热门站点 Top3
+    const domainDurations = {};
+    sessions.forEach(s => {
+      const d = s.domain || '未知';
+      domainDurations[d] = (domainDurations[d] || 0) + (s.duration || 0);
+    });
+    const topDomains = Object.entries(domainDurations)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([domain, duration]) => ({ domain, duration }));
+
+    // 3. 渲染 Badge DOM
+    renderBadgePreview({
+      date: dateStr,
+      totalDuration,
+      domainCount: domains.size,
+      pageCount: sessions.length,
+      catMap,
+      topCat,
+      peakHour,
+      avgDepth,
+      hourMap,
+      topDomains
+    });
+
+    // 4. 生成图片
+    const previewEl = document.getElementById('badge-preview');
+    try {
+      showToast('正在生成高清印记...', 'info');
+      const dataUrl = await htmlToImage.toPng(previewEl, {
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: null
+      });
+
+      // 5. 触发下载
+      const link = document.createElement('a');
+      link.download = `trace-badge-${dateStr}.png`;
+      link.href = dataUrl;
+      link.click();
+      showToast('今日印记已生成！', 'success');
+    } catch (err) {
+      console.error('[Badge] 生成失败:', err);
+      showToast('印记生成失败，请重试', 'error');
+    }
+  }
+
+  function renderBadgePreview(data) {
+    const container = document.getElementById('badge-preview');
+
+    // 日期格式化
+    const d = new Date(data.date);
+    const weekdays = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const dateLabel = `${data.date.replace(/-/g, '.')} · ${weekdays[d.getDay()]}`;
+
+    // 时长拆分（大数字 + 单位）
+    const totalS = Math.round(data.totalDuration / 1000);
+    const h = Math.floor(totalS / 3600);
+    const m = Math.floor((totalS % 3600) / 60);
+    const heroNumber = h > 0 ? String(h) : String(m);
+    const heroUnit = h > 0 ? `h ${m}m` : 'm';
+
+    // 分类条数据（取前4，其余归其他）
+    const catEntries = Object.entries(data.catMap).sort((a, b) => b[1] - a[1]);
+    let displayCats = catEntries.slice(0, 4);
+    if (catEntries.length > 4) {
+      const otherDuration = catEntries.slice(4).reduce((s, [, v]) => s + v, 0);
+      displayCats.push(['其他', otherDuration]);
+    }
+    const totalCatDuration = displayCats.reduce((s, [, v]) => s + v, 0);
+
+    const catBarHtml = displayCats.map(([cat, duration]) => {
+      const pct = totalCatDuration > 0 ? Math.round((duration / totalCatDuration) * 100) : 0;
+      const color = getCategoryColor(cat);
+      return `<div class="badge-cat-segment" style="width:${pct}%;background:${color};"></div>`;
+    }).join('');
+
+    const catLegendHtml = displayCats.map(([cat, duration]) => {
+      const pct = totalCatDuration > 0 ? Math.round((duration / totalCatDuration) * 100) : 0;
+      const color = getCategoryColor(cat);
+      return `
+        <div class="badge-cat-legend-item">
+          <div class="badge-cat-legend-dot" style="background:${color};"></div>
+          <span>${escapeHtml(cat)} ${pct}%</span>
+        </div>
+      `;
+    }).join('');
+
+    // 24小时热力条
+    const maxHourVal = Math.max(...Object.values(data.hourMap), 1);
+    const heatCells = Array.from({ length: 24 }, (_, i) => {
+      const val = data.hourMap[i] || 0;
+      const heightPct = Math.round((val / maxHourVal) * 100);
+      const isPeak = String(i) === String(data.peakHour);
+      return `<div class="badge-heat-cell ${isPeak ? 'active' : ''}" style="height:${Math.max(heightPct, 8)}%;"></div>`;
+    }).join('');
+
+    // 阅读深度
+    const depthDeg = Math.round(data.avgDepth * 3.6);
+
+    // 金句
+    const quote = getBadgeQuote(data.topCat);
+
+    // 热门站点 HTML
+    const topDomainsHtml = (data.topDomains || []).map((item, i) => {
+      const ds = Math.round(item.duration / 1000);
+      const dm = Math.floor(ds / 60);
+      const dh = Math.floor(ds / 3600);
+      const timeStr = dh > 0 ? `${dh}h${Math.floor((ds % 3600) / 60)}m` : `${dm}m`;
+      const rankColors = ['#3b82f6', '#8b5cf6', '#06b6d4'];
+      return `
+        <div class="badge-domain-item">
+          <div class="badge-domain-rank" style="background:${rankColors[i] || '#64748b'}20;color:${rankColors[i] || '#64748b'};">${i + 1}</div>
+          <div class="badge-domain-name">${escapeHtml(item.domain)}</div>
+          <div class="badge-domain-time">${timeStr}</div>
+        </div>
+      `;
+    }).join('');
+
+    container.innerHTML = `
+      <div class="badge-content">
+        <div class="badge-header">
+          <div class="badge-brand">
+            <div class="badge-brand-icon">T</div>
+            <div class="badge-brand-text">Trace</div>
+          </div>
+          <div class="badge-date">${dateLabel}</div>
+        </div>
+
+        <div class="badge-title">今日浏览印记</div>
+        <div class="badge-subtitle">记录你的数字足迹</div>
+
+        <div class="badge-hero">
+          <span class="badge-hero-number">${heroNumber}</span><span class="badge-hero-unit">${heroUnit}</span>
+          <div class="badge-hero-meta">访问 ${data.domainCount} 站 · 浏览 ${data.pageCount} 页</div>
+        </div>
+
+        <div class="badge-section">
+          <div class="badge-section-label">今日知识分布</div>
+          <div class="badge-cat-bar">${catBarHtml}</div>
+          <div class="badge-cat-legend">${catLegendHtml}</div>
+        </div>
+
+        <div class="badge-section">
+          <div class="badge-section-label">24小时活跃图谱</div>
+          <div class="badge-heatmap">${heatCells}</div>
+          <div class="badge-heat-labels"><span>00:00</span><span>12:00</span><span>23:00</span></div>
+          <div class="badge-peak-hour">活跃高峰：${String(data.peakHour).padStart(2, '0')}:00</div>
+        </div>
+
+        <div class="badge-section">
+          <div class="badge-section-label">阅读深度</div>
+          <div class="badge-depth-wrap">
+            <div class="badge-depth-ring" style="--depth-deg:${depthDeg}deg;">
+              <span class="badge-depth-value">${data.avgDepth}%</span>
+            </div>
+            <div class="badge-depth-info">
+              <div class="badge-depth-title">平均阅读深度</div>
+              <div class="badge-depth-desc">有${data.avgDepth}%的页面被你认真读过</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="badge-section">
+          <div class="badge-section-label">常驻站点 Top3</div>
+          <div class="badge-domain-list">${topDomainsHtml}</div>
+        </div>
+
+        <div class="badge-quote">
+          <div class="badge-quote-text">"${quote}"</div>
+          <div class="badge-quote-tag"># ${data.topCat}日</div>
+        </div>
+
+        <div class="badge-footer">
+          <div class="badge-footer-brand">
+            <div class="badge-footer-icon">T</div>
+            <div class="badge-footer-text">Trace</div>
+          </div>
+          <div class="badge-footer-slogan">记录每一次专注</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function getBadgeQuote(topCat) {
+    const quotes = {
+      '开发': '代码是今日的主旋律',
+      'AI': '与AI深度对话的一天',
+      '文档': '在知识的海洋里深潜',
+      '监控': '眼观六路，稳如磐石',
+      '其他': '探索不止，发现无限'
+    };
+    return quotes[topCat] || quotes['其他'];
+  }
+
+  // 绑定触发按钮
+  const btnGenerateBadge = document.getElementById('btn-generate-badge');
+  if (btnGenerateBadge) {
+    btnGenerateBadge.addEventListener('click', () => {
+      generateDailyBadge(formatDate(currentDate));
+    });
+  }
 
 })();
