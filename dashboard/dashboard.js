@@ -72,6 +72,31 @@
     }
   }
 
+  let aiEnabled = false;
+
+  async function initAIEnabled() {
+    try {
+      const { value } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiEnabled' });
+      aiEnabled = value === true;
+      updateAIFeaturesVisibility();
+    } catch (err) {
+      console.error('[Trace Dashboard] Load AI enabled failed:', err);
+    }
+  }
+
+  function updateAIFeaturesVisibility() {
+    document.querySelectorAll('.ai-feature').forEach(el => {
+      el.classList.toggle('ai-feature-hidden', !aiEnabled);
+    });
+    // 如果当前在 AI 视图但 AI 被关闭，自动切换到日视图
+    if (!aiEnabled) {
+      const activeNav = document.querySelector('.nav-item.active');
+      if (activeNav && activeNav.dataset.view === 'ai') {
+        switchView('day');
+      }
+    }
+  }
+
   const CHART_OPTIONS_BASE = {
     responsive: true,
     maintainAspectRatio: false,
@@ -189,6 +214,10 @@
 
   // ==================== 导航 ====================
   function switchView(view) {
+    if (view === 'ai' && !aiEnabled) {
+      showToast('AI 功能未开启，请先在 Popup 设置中启用', 'error');
+      return;
+    }
     document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === view));
     document.querySelectorAll('.view-section').forEach(el => el.classList.toggle('active', el.id === 'view-' + view));
 
@@ -383,9 +412,9 @@
     const totalMs = filtered.reduce((s, x) => s + (x.duration || 0), 0);
     const avgMs = totalMs / filtered.length;
 
-    document.getElementById('domain-modal-total').textContent = formatDuration(totalMs);
-    document.getElementById('domain-modal-visits').textContent = filtered.length;
-    document.getElementById('domain-modal-avg').textContent = formatDuration(avgMs);
+    animateDuration(document.getElementById('domain-modal-total'), totalMs);
+    animateNumber(document.getElementById('domain-modal-visits'), filtered.length);
+    animateDuration(document.getElementById('domain-modal-avg'), avgMs);
 
     const depthSessions = filtered.filter(s => (s.maxScrollDepth || 0) > 0);
     if (depthSessions.length > 0) {
@@ -394,9 +423,9 @@
         depthSessions.reduce((sum, s) => sum + ((s.visibleDuration || 0) / (s.duration || 1)), 0) / depthSessions.length * 100
       );
       const deepCount = depthSessions.filter(s => (s.maxScrollDepth || 0) >= 80).length;
-      document.getElementById('domain-modal-depth').textContent = avgDepth + '%';
-      document.getElementById('domain-modal-purity').textContent = avgPurity + '%';
-      document.getElementById('domain-modal-deep').textContent = deepCount;
+      animateNumber(document.getElementById('domain-modal-depth'), avgDepth, 800, '%');
+      animateNumber(document.getElementById('domain-modal-purity'), avgPurity, 800, '%');
+      animateNumber(document.getElementById('domain-modal-deep'), deepCount);
     } else {
       document.getElementById('domain-modal-depth').textContent = '-';
       document.getElementById('domain-modal-purity').textContent = '-';
@@ -887,9 +916,12 @@
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const color = getCategoryColor(s.category || '其他');
       const isSelected = selectedSnippetIds.has(s.id);
+      const checkboxHtml = aiEnabled
+        ? `<input type="checkbox" class="snippet-checkbox" data-id="${s.id}" ${isSelected ? 'checked' : ''}>`
+        : '';
       return `
         <div class="snippet-card ${isSelected ? 'selected' : ''}" data-id="${s.id}" data-url="${(s.url || '').replace(/"/g, '&quot;')}">
-          <input type="checkbox" class="snippet-checkbox" data-id="${s.id}" ${isSelected ? 'checked' : ''}>
+          ${checkboxHtml}
           <div class="snippet-text">${escapeHtml(s.text)}</div>
           <div class="snippet-meta">
             <span class="snippet-source">${escapeHtml(s.domain)} · ${escapeHtml(s.title || '')}</span>
@@ -2354,7 +2386,7 @@ ${fragments}
   document.getElementById('btn-ai-snippets').addEventListener('click', generateSnippetSummary);
 
   // ==================== 初始化 ====================
-  loadThemeColor().then(() => {
+  Promise.all([loadThemeColor(), initAIEnabled()]).then(() => {
     loadDayView(formatDate(currentDate));
   });
 
@@ -3181,11 +3213,11 @@ ${fragments}
       </div>
       <div class="node-detail-stats">
         <div class="node-detail-stat">
-          <span class="value">${formatDuration(data.duration)}</span>
+          <span class="value" id="node-detail-duration">0m</span>
           <span class="label">累计停留</span>
         </div>
         <div class="node-detail-stat">
-          <span class="value">${data.visitCount}</span>
+          <span class="value" id="node-detail-visits">0</span>
           <span class="label">访问次数</span>
         </div>
         <div class="node-detail-stat">
@@ -3204,6 +3236,12 @@ ${fragments}
       </div>
       ` : ''}
     `;
+
+    // 数字指标增长动画
+    const durationEl = document.getElementById('node-detail-duration');
+    const visitsEl = document.getElementById('node-detail-visits');
+    if (durationEl) animateDuration(durationEl, data.duration);
+    if (visitsEl) animateNumber(visitsEl, data.visitCount);
 
     detailCard.style.display = 'block';
   }

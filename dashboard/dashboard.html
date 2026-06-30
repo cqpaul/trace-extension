@@ -38,7 +38,7 @@
           <span class="nav-icon">🏷️</span>
           <span>分类管理</span>
         </button>
-        <button class="nav-item" data-view="ai">
+        <button class="nav-item ai-feature" data-view="ai">
           <span class="nav-icon">🤖</span>
           <span>AI 助手</span>
         </button>
@@ -70,7 +70,7 @@
         <header class="view-header">
           <h2>日视图</h2>
           <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-day" class="btn-primary" title="AI 生成日报">✨ AI 日报</button>
+            <button id="btn-ai-day" class="btn-primary ai-feature" title="AI 生成日报">✨ AI 日报</button>
             <button id="btn-generate-badge" class="btn-primary" title="生成今日印记分享卡片">📷 今日印记</button>
             <div class="date-selector" style="position:relative">
             <div class="custom-date-trigger" id="day-date-trigger">
@@ -196,7 +196,7 @@
         <header class="view-header">
           <h2>周视图</h2>
           <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-week" class="btn-primary" title="AI 生成周报">✨ AI 周报</button>
+            <button id="btn-ai-week" class="btn-primary ai-feature" title="AI 生成周报">✨ AI 周报</button>
             <div class="date-selector" style="position:relative">
             <span class="date-label">选择一周</span>
             <div class="custom-date-trigger" id="week-date-trigger">
@@ -267,7 +267,7 @@
         <header class="view-header">
           <h2>灵感碎片</h2>
           <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-snippets" class="btn-primary hidden" title="AI 汇总选中的碎片">✨ AI 汇总</button>
+            <button id="btn-ai-snippets" class="btn-primary hidden ai-feature" title="AI 汇总选中的碎片">✨ AI 汇总</button>
             <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
           </div>
         </header>
@@ -294,7 +294,7 @@
             </div>
           </div>
         </div>
-        <div class="snippet-toolbar">
+        <div class="snippet-toolbar ai-feature">
           <label class="snippet-select-all">
             <input type="checkbox" id="snippet-select-all"> 全选
           </label>
@@ -333,13 +333,13 @@
         <header class="view-header">
           <h2>分类管理</h2>
           <div style="display:flex;gap:8px">
-            <button id="btn-ai-categorize" class="btn-primary">🤖 AI分类</button>
+            <button id="btn-ai-categorize" class="btn-primary ai-feature">🤖 AI分类</button>
             <button id="btn-add-category" class="btn-primary">➕ 新建分类</button>
           </div>
         </header>
         <div class="category-hint">
           <p><strong>匹配域名：</strong>当访问的网址域名与列表中的域名匹配时，自动归入该分类。支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code> 可匹配所有子域名）。每行填写一个。</p>
-          <p><strong>AI 分类：</strong>点击「🤖 AI分类」按钮，系统会自动获取当前未分类的域名，通过大模型分析其内容类型并归入合适的分类。已有分类的数据不会被修改。</p>
+          <p class="ai-feature"><strong>AI 分类：</strong>点击「🤖 AI分类」按钮，系统会自动获取当前未分类的域名，通过大模型分析其内容类型并归入合适的分类。已有分类的数据不会被修改。</p>
           <p><strong>优先级：</strong>如果同时命中多个分类，按规则列表中的顺序优先。可拖动卡片左侧手柄调整顺序。</p>
         </div>
         <div id="category-list" class="category-list">
@@ -348,7 +348,7 @@
       </section>
 
       <!-- AI 助手视图 -->
-      <section id="view-ai" class="view-section">
+      <section id="view-ai" class="view-section ai-feature">
         <header class="view-header">
           <h2>🤖 AI 助手配置</h2>
         </header>

@@ -54,6 +54,7 @@
     metricSnippets: document.getElementById('metric-snippets'),
     settingReadingDepth: document.getElementById('setting-reading-depth'),
     settingSnippets: document.getElementById('setting-snippets'),
+    settingAiEnabled: document.getElementById('setting-ai-enabled'),
     settingThemeColor: document.getElementById('setting-theme-color'),
 
   };
@@ -272,14 +273,15 @@
       const { value: badge } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'showBadge' });
       const { value: readingDepth } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureReadingDepth' });
       const { value: snippets } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'captureSnippets' });
+      const { value: aiEnabled } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiEnabled' });
       const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
-
 
       const color = themeColor || '#3b82f6';
       els.settingTracking.checked = tracking !== false;
       els.settingBadge.checked = badge !== false;
       els.settingReadingDepth.checked = readingDepth !== false;
       els.settingSnippets.checked = snippets === true;
+      els.settingAiEnabled.checked = aiEnabled === true;
       els.settingThemeColor.value = color;
 
       applyThemeColor(color);
@@ -379,6 +381,7 @@
   els.settingBadge.addEventListener('change', e => saveSetting('showBadge', e.target.checked));
   els.settingReadingDepth.addEventListener('change', e => saveSetting('captureReadingDepth', e.target.checked));
   els.settingSnippets.addEventListener('change', e => saveSetting('captureSnippets', e.target.checked));
+  els.settingAiEnabled.addEventListener('change', e => saveSetting('aiEnabled', e.target.checked));
   els.settingThemeColor.addEventListener('input', e => {
     const color = e.target.value;
     applyThemeColor(color);

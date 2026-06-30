@@ -9,6 +9,7 @@ body {
 }
 
 .hidden { display: none !important; }
+.ai-feature-hidden { display: none !important; }
 
 /* ==================== 布局 ==================== */
 .dashboard-layout {
