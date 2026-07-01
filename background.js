@@ -1019,7 +1019,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
         });
-        sendResponse({ data: { sessions, dailyStats: stats, snippets, settings } });
+        const safeSettings = settings.filter(s => s && s.key !== 'aiApiKey');
+        sendResponse({ data: { sessions, dailyStats: stats, snippets, settings: safeSettings } });
       }
 
       // ---- 导入数据 ----
