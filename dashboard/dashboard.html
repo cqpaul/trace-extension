@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trace Dashboard - 浏览时光洞察</title>
-  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="dashboard.css">
   <link rel="stylesheet" href="../theme.css">
   <script src="../lib/chart.js"></script>
   <script src="../lib/cytoscape.min.js"></script>
@@ -435,15 +435,15 @@
             <div class="ai-guide-step">
               <div class="ai-step-num">1</div>
               <div class="ai-step-content">
-                <div class="ai-step-title">配置大模型连接</div>
-                <div class="ai-step-desc">在下方填写你的 API Key（支持 OpenAI 格式接口，默认阿里百炼）</div>
+                <div class="ai-step-title">选择服务提供商</div>
+                <div class="ai-step-desc">支持阿里云百炼、OpenAI、智谱AI、百度千帆、硅基流动等在线服务，也支持 Ollama / LM Studio 等本地模型</div>
               </div>
             </div>
             <div class="ai-guide-step">
               <div class="ai-step-num">2</div>
               <div class="ai-step-content">
-                <div class="ai-step-title">选择模型并测试</div>
-                <div class="ai-step-desc">选择适合的模型（推荐 qwen-plus / gpt-4o 等），点击「测试连接」确认可用</div>
+                <div class="ai-step-title">配置密钥并选择模型</div>
+                <div class="ai-step-desc">填写对应平台的 API Key（本地模型通常无需填写），选择模型后点击「测试连接」确认可用</div>
               </div>
             </div>
             <div class="ai-guide-step">
@@ -462,8 +462,22 @@
           <p class="ai-config-hint">所有数据仅在本地处理，API 调用直接由浏览器发起，不经过任何中间服务器。你的 API Key 仅保存在本地 IndexedDB 中。</p>
           <div class="ai-config-form">
             <div class="ai-config-field">
+              <label>服务提供商</label>
+              <select id="ai-config-provider" class="ai-provider-select">
+                <option value="dashscope">阿里云百炼</option>
+                <option value="openai">OpenAI</option>
+                <option value="zhipu">智谱 AI</option>
+                <option value="baidu">百度千帆</option>
+                <option value="siliconflow">硅基流动</option>
+                <option value="ollama">Ollama 本地模型</option>
+                <option value="custom">自定义接口</option>
+              </select>
+              <p class="ai-config-field-hint">支持各大厂商在线模型及本地部署模型（如 Ollama、LM Studio）</p>
+            </div>
+            <div class="ai-config-field">
               <label>API Key</label>
               <input type="password" id="ai-config-key" placeholder="sk-...">
+              <p class="ai-config-field-hint">本地模型（如 Ollama）通常无需填写 API Key，可留空</p>
             </div>
             <div class="ai-config-field">
               <label>模型</label>
@@ -479,14 +493,47 @@
               </select>
             </div>
             <div class="ai-config-field">
-              <label>Base URL（可选，默认阿里百炼）</label>
+              <label>Base URL（接口地址）</label>
               <input type="text" id="ai-config-baseurl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+              <p class="ai-config-field-hint">选择提供商后会自动填充，也可手动修改以适配代理或私有部署</p>
             </div>
             <div class="ai-config-actions">
               <button id="btn-ai-save" class="btn-primary">保存配置</button>
               <button id="btn-ai-test" class="btn-secondary">测试连接</button>
             </div>
           </div>
+        </div>
+
+        <!-- 支持的服务商说明 -->
+        <div class="ai-config-card">
+          <h3>🌐 支持的模型服务</h3>
+          <div class="ai-provider-grid">
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">阿里云百炼</div>
+              <div class="ai-provider-desc">qwen-turbo / qwen-plus / qwen-max</div>
+            </div>
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">OpenAI</div>
+              <div class="ai-provider-desc">gpt-4o / gpt-4o-mini / gpt-3.5-turbo</div>
+            </div>
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">智谱 AI</div>
+              <div class="ai-provider-desc">glm-4 / glm-4-flash / glm-4v</div>
+            </div>
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">百度千帆</div>
+              <div class="ai-provider-desc">ernie-4.0-turbo / ernie-speed</div>
+            </div>
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">硅基流动</div>
+              <div class="ai-provider-desc">DeepSeek-V3 / DeepSeek-R1 / Qwen2.5</div>
+            </div>
+            <div class="ai-provider-item">
+              <div class="ai-provider-name">Ollama 本地</div>
+              <div class="ai-provider-desc">llama3 / qwen2 / mistral / phi3 等</div>
+            </div>
+          </div>
+          <p class="ai-config-hint" style="margin-top:12px;margin-bottom:0;">只要提供 OpenAI 兼容接口的服务均可使用，包括但不限于 LM Studio、One API、FastGPT 等。</p>
         </div>
       </section>
 

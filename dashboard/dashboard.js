@@ -1654,7 +1654,7 @@
         const data = JSON.parse(text);
         const { success, error, result } = await chrome.runtime.sendMessage({ type: 'importData', data });
         if (success) {
-          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条`);
+          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条\nSettings: ${result.settingsImported || 0} 项`);
           location.reload();
         } else {
           alert('导入失败: ' + (error || '未知错误'));
@@ -2040,23 +2040,46 @@
     }
   }
 
+  const AI_PROVIDERS = [
+    { id: 'dashscope', name: '阿里云百炼', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', models: ['qwen-turbo', 'qwen-plus', 'qwen-max'] },
+    { id: 'openai', name: 'OpenAI', baseUrl: 'https://api.openai.com/v1', models: ['gpt-4o', 'gpt-4o-mini', 'gpt-4', 'gpt-3.5-turbo'] },
+    { id: 'zhipu', name: '智谱 AI', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', models: ['glm-4', 'glm-4-flash', 'glm-4v'] },
+    { id: 'baidu', name: '百度千帆', baseUrl: 'https://qianfan.baidubce.com/v2', models: ['ernie-4.0-turbo-8k', 'ernie-speed-128k'] },
+    { id: 'siliconflow', name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', models: ['deepseek-ai/DeepSeek-V3', 'deepseek-ai/DeepSeek-R1', 'Qwen/Qwen2.5-72B-Instruct'] },
+    { id: 'ollama', name: 'Ollama 本地模型', baseUrl: 'http://localhost:11434/v1', models: ['llama3', 'qwen2', 'mistral', 'phi3'] },
+    { id: 'custom', name: '自定义接口', baseUrl: '', models: [] }
+  ];
+
   async function loadAiConfigView() {
     try {
-      const [{ value: aiKey }, { value: aiModel }, { value: aiBaseUrl }] = await Promise.all([
+      const [{ value: aiKey }, { value: aiModel }, { value: aiBaseUrl }, { value: aiProvider }] = await Promise.all([
         chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiApiKey' }),
         chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiModel' }),
-        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
+        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' }),
+        chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiProvider' })
       ]);
       document.getElementById('ai-config-key').value = aiKey || '';
       document.getElementById('ai-config-baseurl').value = aiBaseUrl || '';
 
+      // 设置服务提供商
+      const providerSelect = document.getElementById('ai-config-provider');
+      if (providerSelect) {
+        if (aiProvider && AI_PROVIDERS.some(p => p.id === aiProvider)) {
+          providerSelect.value = aiProvider;
+        } else if (aiBaseUrl) {
+          const matched = AI_PROVIDERS.find(p => p.baseUrl && aiBaseUrl.startsWith(p.baseUrl));
+          if (matched) providerSelect.value = matched.id;
+        }
+      }
+
       // 更新 AI 状态徽章
       const statusBadge = document.getElementById('ai-status-badge');
       if (statusBadge) {
-        if (aiKey && aiModel) {
+        const isLocal = providerSelect && providerSelect.value === 'ollama';
+        if ((aiKey || isLocal) && aiModel) {
           statusBadge.textContent = '已配置';
           statusBadge.className = 'ai-status-badge configured';
-        } else if (aiKey) {
+        } else if (aiKey || isLocal) {
           statusBadge.textContent = '待选择模型';
           statusBadge.className = 'ai-status-badge pending';
         } else {
@@ -2076,10 +2099,12 @@
     const key = document.getElementById('ai-config-key').value.trim();
     const model = document.getElementById('ai-config-model').value;
     const baseUrl = document.getElementById('ai-config-baseurl').value.trim();
+    const provider = document.getElementById('ai-config-provider').value;
 
     await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiApiKey', value: key });
     await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiModel', value: model });
     await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiBaseUrl', value: baseUrl });
+    await chrome.runtime.sendMessage({ type: 'setSetting', key: 'aiProvider', value: provider });
     showToast('AI 配置已保存');
 
     // 保存后刷新模型列表
@@ -2090,17 +2115,24 @@
     const key = document.getElementById('ai-config-key').value.trim();
     const model = document.getElementById('ai-config-model').value;
     const baseUrl = document.getElementById('ai-config-baseurl').value.trim() || 'https://dashscope.aliyuncs.com/compatible-mode/v1';
+    const provider = document.getElementById('ai-config-provider').value;
 
-    if (!key) {
+    if (!key && provider !== 'ollama') {
       showToast('请先填写 API Key', 'error');
+      return;
+    }
+    if (!model) {
+      showToast('请先选择模型', 'error');
       return;
     }
 
     showToast('正在测试连接...', 'info');
     try {
-      const resp = await fetch(`${baseUrl}/chat/completions`, {
+      const headers = { 'Content-Type': 'application/json' };
+      if (key) headers['Authorization'] = `Bearer ${key}`;
+      const resp = await fetch(`${baseUrl.replace(/\/$/, '')}/chat/completions`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${key}` },
+        headers,
         body: JSON.stringify({
           model: model,
           messages: [{ role: 'user', content: '你好，请回复"连接成功"' }],
@@ -2121,6 +2153,25 @@
 
   document.getElementById('btn-ai-save').addEventListener('click', saveAiConfig);
   document.getElementById('btn-ai-test').addEventListener('click', testAiConnection);
+
+  // 服务提供商切换
+  const providerSelect = document.getElementById('ai-config-provider');
+  if (providerSelect) {
+    providerSelect.addEventListener('change', () => {
+      const providerId = providerSelect.value;
+      const provider = AI_PROVIDERS.find(p => p.id === providerId);
+      if (provider && provider.baseUrl) {
+        document.getElementById('ai-config-baseurl').value = provider.baseUrl;
+      }
+      // 若已有 API Key 或本地模型，自动刷新模型列表
+      const key = document.getElementById('ai-config-key').value.trim();
+      const baseUrl = document.getElementById('ai-config-baseurl').value.trim();
+      const currentModel = document.getElementById('ai-config-model').value;
+      if (key || providerId === 'ollama') {
+        renderModelOptions(key, baseUrl, currentModel);
+      }
+    });
+  }
 
   // 自定义下拉框交互
   const modelTrigger = document.getElementById('ai-config-model-trigger');
@@ -2151,16 +2202,20 @@
       chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
     ]);
 
-    if (!aiKey) {
+    const isLocal = /localhost|127\.0\.0\.1/.test(aiBaseUrl || '');
+    if (!aiKey && !isLocal) {
       throw new Error('未配置 API Key，请先在「AI 助手」页面配置');
     }
 
     const model = aiModel || 'qwen-turbo';
     const baseUrl = (aiBaseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '');
 
+    const headers = { 'Content-Type': 'application/json' };
+    if (aiKey) headers['Authorization'] = `Bearer ${aiKey}`;
+
     const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aiKey}` },
+      headers,
       body: JSON.stringify({
         model: model,
         messages: messages,
@@ -2209,16 +2264,20 @@
       chrome.runtime.sendMessage({ type: 'getSetting', key: 'aiBaseUrl' })
     ]);
 
-    if (!aiKey) {
+    const isLocal = /localhost|127\.0\.0\.1/.test(aiBaseUrl || '');
+    if (!aiKey && !isLocal) {
       throw new Error('未配置 API Key，请先在「AI 助手」页面配置');
     }
 
     const model = aiModel || 'qwen-turbo';
     const baseUrl = (aiBaseUrl || 'https://dashscope.aliyuncs.com/compatible-mode/v1').replace(/\/$/, '');
 
+    const headers = { 'Content-Type': 'application/json' };
+    if (aiKey) headers['Authorization'] = `Bearer ${aiKey}`;
+
     const resp = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${aiKey}` },
+      headers,
       body: JSON.stringify({
         model: model,
         messages: messages,

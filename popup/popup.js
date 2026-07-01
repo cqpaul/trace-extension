@@ -322,7 +322,7 @@
         const data = JSON.parse(text);
         const { success, error, result } = await chrome.runtime.sendMessage({ type: 'importData', data });
         if (success) {
-          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条`);
+          alert(`导入成功！\nSessions: ${result.sessionsImported} 条\nDailyStats: ${result.dailyStatsImported} 条\nSnippets: ${result.snippetsImported} 条\nSettings: ${result.settingsImported || 0} 项`);
           loadTodayData();
         } else {
           alert('导入失败: ' + (error || '未知错误'));

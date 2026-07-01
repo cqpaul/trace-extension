@@ -1013,7 +1013,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           req.onsuccess = () => resolve(req.result || []);
           req.onerror = () => reject(req.error);
         });
-        sendResponse({ data: { sessions, dailyStats: stats, snippets } });
+        const settings = await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readonly');
+          const req = tx.objectStore('settings').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        sendResponse({ data: { sessions, dailyStats: stats, snippets, settings } });
       }
 
       // ---- 导入数据 ----
@@ -1024,7 +1030,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           return;
         }
 
-        const result = { sessionsImported: 0, dailyStatsImported: 0, snippetsImported: 0, errors: [] };
+        const result = { sessionsImported: 0, dailyStatsImported: 0, snippetsImported: 0, settingsImported: 0, errors: [] };
         const affectedDates = new Set();
 
         try {
@@ -1135,7 +1141,38 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             });
           }
 
-          // 4. 重新计算受影响的 dailyStats（确保派生数据准确）
+          // 4. 导入 settings（分类规则、AI配置等）
+          if (Array.isArray(data.settings) && data.settings.length > 0) {
+            const tx = db.transaction('settings', 'readwrite');
+            const store = tx.objectStore('settings');
+            for (const item of data.settings) {
+              if (!item || !item.key) continue;
+              try {
+                store.put({ key: item.key, value: item.value });
+                result.settingsImported++;
+              } catch (e) {
+                result.errors.push('setting: ' + e.message);
+              }
+            }
+            await new Promise((resolve, reject) => {
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+            // 同步部分设置到 chrome.storage.local
+            const syncKeys = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeColor', 'themeMode'];
+            for (const item of data.settings) {
+              if (item && item.key && syncKeys.includes(item.key)) {
+                await chrome.storage.local.set({ [item.key]: item.value });
+              }
+            }
+            // 如果包含分类规则，重新加载
+            const hasCategoryRules = data.settings.some(s => s && s.key === CUSTOM_RULES_KEY);
+            if (hasCategoryRules) {
+              await loadCategoryRules();
+            }
+          }
+
+          // 5. 重新计算受影响的 dailyStats（确保派生数据准确）
           for (const date of affectedDates) {
             try {
               await recalculateDailyStats(date);
