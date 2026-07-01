@@ -42,6 +42,7 @@
     topDomainsList: document.getElementById('top-domains-list'),
     heatmapBars: document.getElementById('heatmap-bars'),
     btnSettings: document.getElementById('btn-settings'),
+    btnTheme: document.getElementById('btn-theme'),
     btnDashboard: document.getElementById('btn-dashboard'),
     btnBack: document.getElementById('btn-back'),
     btnImport: document.getElementById('btn-import'),
@@ -370,6 +371,10 @@
 
   // ==================== 事件绑定 ====================
 
+  els.btnTheme.addEventListener('click', () => {
+    const mode = TraceTheme.toggleTheme();
+    els.btnTheme.textContent = mode === 'dark' ? '☀' : '☾';
+  });
   els.btnSettings.addEventListener('click', openSettings);
   els.btnBack.addEventListener('click', closeSettings);
   els.btnDashboard.addEventListener('click', openDashboard);
@@ -390,6 +395,9 @@
 
 
   // ==================== 初始化 ====================
+  TraceTheme.initTheme().then(() => {
+    els.btnTheme.textContent = TraceTheme.getTheme() === 'dark' ? '☀' : '☾';
+  });
   loadTodayData();
 
 })();

@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trace Dashboard - 浏览时光洞察</title>
-  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="dashboard.css">
+  <link rel="stylesheet" href="../theme.css">
   <script src="../lib/chart.js"></script>
   <script src="../lib/cytoscape.min.js"></script>
   <script src="../lib/html-to-image.js"></script>
@@ -55,6 +56,10 @@
         <button id="btn-export" class="btn-text">
           <span class="nav-icon">📥</span>
           <span>导出数据</span>
+        </button>
+        <button id="btn-theme" class="btn-text" title="切换主题">
+          <span class="nav-icon" id="theme-icon">☀</span>
+          <span>切换主题</span>
         </button>
         <button id="btn-clear" class="btn-text danger">
           <span class="nav-icon">🗑</span>
@@ -711,6 +716,7 @@
   </div>
 
   <script src="../lib/marked.min.js"></script>
+  <script src="../theme.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>

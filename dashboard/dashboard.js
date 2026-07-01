@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Trace Dashboard 主逻辑
  */
 
@@ -1697,6 +1697,11 @@
 
   document.getElementById('btn-import').addEventListener('click', importData);
   document.getElementById('btn-export').addEventListener('click', exportData);
+    document.getElementById('btn-theme').addEventListener('click', () => {
+    const mode = TraceTheme.toggleTheme();
+    const icon = document.getElementById('theme-icon');
+    if (icon) icon.textContent = mode === 'dark' ? '☀' : '☾';
+  });
   document.getElementById('btn-clear').addEventListener('click', clearData);
 
   // ==================== 自定义日历组件 ====================
@@ -2479,6 +2484,10 @@ ${fragments}
 
   // ==================== 初始化 ====================
   Promise.all([loadThemeColor(), initAIEnabled()]).then(() => {
+    TraceTheme.initTheme().then(() => {
+      const icon = document.getElementById('theme-icon');
+      if (icon) icon.textContent = TraceTheme.getTheme() === 'dark' ? '☀' : '☾';
+    });
     loadDayView(formatDate(currentDate));
   });
 

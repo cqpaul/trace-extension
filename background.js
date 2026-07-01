@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Trace Extension - Service Worker (background.js)
  * 核心职责：标签页切换监听、停留时长计算、AFK检测、数据持久化
  */
@@ -1193,7 +1193,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           tx.oncomplete = () => resolve();
           tx.onerror = () => reject(tx.error);
         });
-        if (['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeColor'].includes(key)) {
+        if (['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeColor', 'themeMode'].includes(key)) {
           await chrome.storage.local.set({ [key]: value });
         }
         if (key === 'showBadge' || key === 'themeColor') {
@@ -1266,7 +1266,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     'captureSnippets': false,
     'aiApiKey': '',
     'aiModel': 'qwen-turbo',
-    'aiBaseUrl': ''
+    'aiBaseUrl': '',
+    'themeMode': 'dark'
   };
 
   const db = await initDB();
@@ -1286,7 +1287,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 
   // 同步关键设置到 chrome.storage.local
-  const quickSettings = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth'];
+  const quickSettings = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeMode'];
   const settingsToSync = {};
   for (const key of quickSettings) {
     const result = await new Promise(resolve => {
