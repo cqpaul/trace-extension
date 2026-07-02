@@ -4,32 +4,39 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trace（迹溯）</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
   <link rel="stylesheet" href="popup.css">
-  <link rel="stylesheet" href="../theme.css">
-
 </head>
 <body>
   <div class="trace-popup">
     <!-- 头部 -->
     <header class="popup-header">
       <div class="logo">
-        <span class="logo-icon">◉</span>
-        <span class="logo-text">Trace（迹溯）</span>
+        <span class="logo-icon" data-icon="logo" data-size="18"></span>
+        <span class="logo-text">Trace</span>
       </div>
       <div class="header-actions">
-
-        <button id="btn-theme" class="theme-toggle-btn" title="切换主题">☀</button>
-        <button id="btn-settings" class="icon-btn" title="设置">⚙</button>
-        <button id="btn-dashboard" class="icon-btn" title="全屏报表">⛶</button>
+        <button id="btn-theme" class="btn-icon" title="切换主题" aria-label="切换主题">
+          <span data-icon="sun" data-size="16"></span>
+        </button>
+        <button id="btn-dashboard" class="btn-icon" title="全屏报表" aria-label="打开完整报表">
+          <span data-icon="expand" data-size="16"></span>
+        </button>
       </div>
     </header>
 
-    <!-- 加载状态 -->
-    <div id="loading-state" class="loading">正在加载今日数据...</div>
+    <!-- 加载骨架屏 -->
+    <div id="loading-state" class="popup-skeleton">
+      <div class="skeleton skeleton-title" style="width:120px"></div>
+      <div class="skeleton" style="height:56px;border-radius:14px;margin-bottom:12px"></div>
+      <div class="skeleton" style="height:80px;border-radius:14px;margin-bottom:12px"></div>
+      <div class="skeleton" style="height:100px;border-radius:14px"></div>
+    </div>
 
     <!-- 主内容 -->
     <main id="main-content" class="hidden">
-      <!-- 今日概览 -->
+      <!-- 核心数据卡 -->
       <section class="overview-card">
         <div class="duration-display">
           <span id="total-duration" class="duration-number">0h 0m</span>
@@ -42,21 +49,14 @@
         </div>
       </section>
 
-      <!-- 新增概览指标 -->
-      <section id="extra-metrics" class="extra-metrics hidden">
-        <span id="metric-reading">📖 平均阅读深度: -</span>
-        <span class="dot-separator">·</span>
-        <span id="metric-snippets">💡 灵感碎片: -</span>
-      </section>
-
       <!-- 分类分布 -->
       <section class="section">
-        <h3 class="section-title">🥧 时间分布</h3>
+        <h3 class="section-title">时间分布</h3>
         <div class="chart-row">
           <div class="donut-chart-wrapper">
             <svg id="donut-chart" viewBox="0 0 100 100" class="donut-chart">
-              <circle cx="50" cy="50" r="40" fill="none" stroke="#1e293b" stroke-width="12" />
-              <circle id="donut-bg" cx="50" cy="50" r="40" fill="none" stroke="#334155" stroke-width="12" />
+              <circle cx="50" cy="50" r="40" fill="none" stroke="var(--color-bg-active)" stroke-width="12" />
+              <circle id="donut-bg" cx="50" cy="50" r="40" fill="none" stroke="var(--color-border-subtle)" stroke-width="12" />
               <!-- 动态生成的扇形将插入这里 -->
             </svg>
             <div class="donut-center">
@@ -70,76 +70,36 @@
         </div>
       </section>
 
-      <!-- Top 域名 -->
+      <!-- Top 3 域名 -->
       <section class="section">
-        <h3 class="section-title">🔥 今日足迹 Top 5</h3>
+        <h3 class="section-title">今日足迹 <span class="section-meta">Top 3</span></h3>
         <ul id="top-domains-list" class="domain-list">
           <!-- 动态生成 -->
         </ul>
       </section>
-
-      <!-- 24h 热力条 -->
-      <section class="section">
-        <h3 class="section-title">📈 今日活跃曲线</h3>
-        <div class="heatmap-container">
-          <div id="heatmap-bars" class="heatmap-bars">
-            <!-- 24个柱子 -->
-          </div>
-          <div class="heatmap-labels">
-            <span>0</span><span>4</span><span>8</span><span>12</span><span>16</span><span>20</span><span>24</span>
-          </div>
-        </div>
-      </section>
     </main>
 
-    <!-- 设置面板（默认隐藏） -->
-    <div id="settings-panel" class="settings-panel hidden">
-      <div class="settings-header">
-        <button id="btn-back" class="icon-btn">←</button>
-        <span>设置</span>
-      </div>
-      <div class="settings-body">
-        <label class="setting-item">
-          <span>数据采集</span>
-          <input type="checkbox" id="setting-tracking" checked>
-        </label>
-        <label class="setting-item">
-          <span>显示 Badge 时长</span>
-          <input type="checkbox" id="setting-badge" checked>
-        </label>
-        <label class="setting-item">
-          <span>采集阅读深度数据</span>
-          <input type="checkbox" id="setting-reading-depth" checked>
-        </label>
-        <label class="setting-item">
-          <span>启用灵感捕手</span>
-          <input type="checkbox" id="setting-snippets">
-        </label>
-        <label class="setting-item">
-          <span>启用 AI 功能</span>
-          <input type="checkbox" id="setting-ai-enabled">
-        </label>
-        <label class="setting-item setting-color">
-          <span>主题色</span>
-          <input type="color" id="setting-theme-color" value="#3b82f6">
-        </label>
-
-        <div class="setting-actions">
-          <button id="btn-import" class="btn-secondary">导入数据 (JSON)</button>
-          <button id="btn-export" class="btn-secondary">导出数据 (JSON)</button>
-          <button id="btn-clear" class="btn-danger">清除所有数据</button>
-        </div>
-      </div>
-    </div>
+    <!-- 底部操作区 -->
+    <footer class="popup-footer">
+      <button id="btn-open-dashboard" class="btn btn-primary btn-block">
+        <span data-icon="expand" data-size="16"></span>
+        <span>打开完整报表</span>
+      </button>
+      <button id="btn-ai-day" class="btn btn-ghost btn-block hidden ai-feature">
+        <span data-icon="sparkles" data-size="16"></span>
+        <span>今日 AI 洞察</span>
+      </button>
+    </footer>
 
     <!-- 空状态 -->
     <div id="empty-state" class="empty-state hidden">
-      <div class="empty-icon">🍃</div>
-      <p>今日还没有浏览记录</p>
-      <p class="empty-hint">去浏览网页吧，Trace 会默默为你记录时光。</p>
+      <div class="empty-icon" data-icon="lightbulb" data-size="48"></div>
+      <p class="empty-title">今天还没有浏览记录</p>
+      <p class="empty-hint">去探索网页吧，Trace 会默默记录时光</p>
     </div>
   </div>
 
+  <script src="../lib/icons.js"></script>
   <script src="../theme.js"></script>
   <script src="popup.js"></script>
 </body>

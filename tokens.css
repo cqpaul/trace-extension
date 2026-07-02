@@ -1,0 +1,299 @@
+/* ========================================================================
+   Trace Design Token System
+   全局 CSS 变量定义 — 深色 / 浅色 / 跟随系统
+   ======================================================================== */
+
+/* ==================== 深色主题（默认）==================== */
+:root,
+[data-theme="dark"] {
+  /* ===== 背景层 ===== */
+  --color-bg-base:        #0a0f1e;
+  --color-bg-surface:     #0f1729;
+  --color-bg-elevated:    #1a2742;
+  --color-bg-hover:       #1e2d4a;
+  --color-bg-active:      #243556;
+
+  /* ===== 边框层 ===== */
+  --color-border-subtle:  rgba(255, 255, 255, 0.06);
+  --color-border-default: rgba(255, 255, 255, 0.10);
+  --color-border-strong:  rgba(255, 255, 255, 0.16);
+  --color-border-focus:   rgba(59, 130, 246, 0.50);
+
+  /* ===== 文字层 ===== */
+  --color-text-primary:   rgba(255, 255, 255, 0.95);
+  --color-text-secondary: rgba(255, 255, 255, 0.62);
+  --color-text-tertiary:  rgba(255, 255, 255, 0.42);
+  --color-text-disabled:  rgba(255, 255, 255, 0.24);
+  --color-text-inverse:   #0f1729;
+
+  /* ===== 主题色 ===== */
+  --color-brand:          #3b82f6;
+  --color-brand-hover:    #2563eb;
+  --color-brand-active:   #1d4ed8;
+  --color-brand-light:    #60a5fa;
+  --color-brand-subtle:   rgba(59, 130, 246, 0.12);
+  --color-brand-on:       #ffffff;
+
+  /* ===== 语义色 ===== */
+  --color-success:        #22c55e;
+  --color-success-subtle: rgba(34, 197, 94, 0.12);
+  --color-warning:        #f59e0b;
+  --color-warning-subtle: rgba(245, 158, 11, 0.12);
+  --color-danger:         #ef4444;
+  --color-danger-subtle:  rgba(239, 68, 68, 0.12);
+  --color-info:           #38bdf8;
+  --color-info-subtle:    rgba(56, 189, 248, 0.12);
+
+  /* ===== 分类色板（语义化）===== */
+  --color-cat-work:       #f59e0b;
+  --color-cat-study:      #22c55e;
+  --color-cat-dev:        #60a5fa;
+  --color-cat-entertain:  #f472b6;
+  --color-cat-social:     #a78bfa;
+  --color-cat-news:       #38bdf8;
+  --color-cat-shop:       #fb7185;
+  --color-cat-other:      #94a3b8;
+
+  /* ===== 阴影（深色用边框代替）===== */
+  --shadow-none: none;
+  --shadow-sm:  0 0 0 1px rgba(255, 255, 255, 0.06);
+  --shadow-md:  0 0 0 1px rgba(255, 255, 255, 0.08),
+                0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg:  0 0 0 1px rgba(255, 255, 255, 0.10),
+                0 8px 32px rgba(0, 0, 0, 0.5);
+  --shadow-xl:  0 0 0 1px rgba(255, 255, 255, 0.12),
+                0 16px 48px rgba(0, 0, 0, 0.6);
+
+  /* ===== 遮罩 ===== */
+  --overlay-color: rgba(0, 0, 0, 0.6);
+}
+
+/* ==================== 浅色主题 ==================== */
+[data-theme="light"] {
+  /* ===== 背景层 ===== */
+  --color-bg-base:        #f8fafc;
+  --color-bg-surface:     #ffffff;
+  --color-bg-elevated:    #ffffff;
+  --color-bg-hover:       #f1f5f9;
+  --color-bg-active:      #e2e8f0;
+
+  /* ===== 边框层 ===== */
+  --color-border-subtle:  rgba(0, 0, 0, 0.04);
+  --color-border-default: rgba(0, 0, 0, 0.08);
+  --color-border-strong:  rgba(0, 0, 0, 0.14);
+  --color-border-focus:   rgba(59, 130, 246, 0.50);
+
+  /* ===== 文字层 ===== */
+  --color-text-primary:   #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-tertiary:  #64748b;
+  --color-text-disabled:  #cbd5e1;
+  --color-text-inverse:   #ffffff;
+
+  /* ===== 主题色（浅色下略深）===== */
+  --color-brand:          #2563eb;
+  --color-brand-hover:    #1d4ed8;
+  --color-brand-active:   #1e40af;
+  --color-brand-light:    #3b82f6;
+  --color-brand-subtle:   rgba(37, 99, 235, 0.08);
+  --color-brand-on:       #ffffff;
+
+  /* ===== 语义色（浅色下略深）===== */
+  --color-success:        #16a34a;
+  --color-success-subtle: rgba(22, 163, 74, 0.08);
+  --color-warning:        #d97706;
+  --color-warning-subtle: rgba(217, 119, 6, 0.08);
+  --color-danger:         #dc2626;
+  --color-danger-subtle:  rgba(220, 38, 38, 0.08);
+  --color-info:           #0284c7;
+  --color-info-subtle:    rgba(2, 132, 199, 0.08);
+
+  /* ===== 分类色板（浅色下略深）===== */
+  --color-cat-work:       #d97706;
+  --color-cat-study:      #16a34a;
+  --color-cat-dev:        #2563eb;
+  --color-cat-entertain:  #db2777;
+  --color-cat-social:     #7c3aed;
+  --color-cat-news:       #0284c7;
+  --color-cat-shop:       #e11d48;
+  --color-cat-other:      #64748b;
+
+  /* ===== 阴影 ===== */
+  --shadow-none: none;
+  --shadow-sm:  0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-md:  0 2px 8px rgba(0, 0, 0, 0.08),
+                0 1px 3px rgba(0, 0, 0, 0.04);
+  --shadow-lg:  0 8px 24px rgba(0, 0, 0, 0.12),
+                0 2px 8px rgba(0, 0, 0, 0.06);
+  --shadow-xl:  0 20px 48px rgba(0, 0, 0, 0.16),
+                0 8px 24px rgba(0, 0, 0, 0.08);
+
+  /* ===== 遮罩 ===== */
+  --overlay-color: rgba(0, 0, 0, 0.4);
+}
+
+/* ==================== 跟随系统主题 ==================== */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="light"]) {
+    --color-bg-base:        #f8fafc;
+    --color-bg-surface:     #ffffff;
+    --color-bg-elevated:    #ffffff;
+    --color-bg-hover:       #f1f5f9;
+    --color-bg-active:      #e2e8f0;
+
+    --color-border-subtle:  rgba(0, 0, 0, 0.04);
+    --color-border-default: rgba(0, 0, 0, 0.08);
+    --color-border-strong:  rgba(0, 0, 0, 0.14);
+    --color-border-focus:   rgba(59, 130, 246, 0.50);
+
+    --color-text-primary:   #0f172a;
+    --color-text-secondary: #475569;
+    --color-text-tertiary:  #64748b;
+    --color-text-disabled:  #cbd5e1;
+    --color-text-inverse:   #ffffff;
+
+    --color-brand:          #2563eb;
+    --color-brand-hover:    #1d4ed8;
+    --color-brand-active:   #1e40af;
+    --color-brand-light:    #3b82f6;
+    --color-brand-subtle:   rgba(37, 99, 235, 0.08);
+    --color-brand-on:       #ffffff;
+
+    --color-success:        #16a34a;
+    --color-success-subtle: rgba(22, 163, 74, 0.08);
+    --color-warning:        #d97706;
+    --color-warning-subtle: rgba(217, 119, 6, 0.08);
+    --color-danger:         #dc2626;
+    --color-danger-subtle:  rgba(220, 38, 38, 0.08);
+    --color-info:           #0284c7;
+    --color-info-subtle:    rgba(2, 132, 199, 0.08);
+
+    --color-cat-work:       #d97706;
+    --color-cat-study:      #16a34a;
+    --color-cat-dev:        #2563eb;
+    --color-cat-entertain:  #db2777;
+    --color-cat-social:     #7c3aed;
+    --color-cat-news:       #0284c7;
+    --color-cat-shop:       #e11d48;
+    --color-cat-other:      #64748b;
+
+    --shadow-sm:  0 1px 2px rgba(0, 0, 0, 0.04);
+    --shadow-md:  0 2px 8px rgba(0, 0, 0, 0.08),
+                  0 1px 3px rgba(0, 0, 0, 0.04);
+    --shadow-lg:  0 8px 24px rgba(0, 0, 0, 0.12),
+                  0 2px 8px rgba(0, 0, 0, 0.06);
+    --shadow-xl:  0 20px 48px rgba(0, 0, 0, 0.16),
+                  0 8px 24px rgba(0, 0, 0, 0.08);
+
+    --overlay-color: rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* ========================================================================
+   间距 Token（8px 基准网格）
+   ======================================================================== */
+:root {
+  --space-0:  0;
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  24px;
+  --space-6:  32px;
+  --space-7:  48px;
+}
+
+/* ========================================================================
+   圆角 Token
+   ======================================================================== */
+:root {
+  --radius-none: 0;
+  --radius-sm:   6px;
+  --radius-md:   10px;
+  --radius-lg:   14px;
+  --radius-xl:   20px;
+  --radius-full: 9999px;
+}
+
+/* ========================================================================
+   字体 Token
+   ======================================================================== */
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI",
+               "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+               sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code",
+               "Fira Code", Consolas, monospace;
+  --font-numeric: "SF Mono", "Tabular Nums", var(--font-sans);
+
+  --text-xs:    11px;
+  --text-sm:    12px;
+  --text-base:  14px;
+  --text-md:    16px;
+  --text-lg:    20px;
+  --text-xl:    28px;
+  --text-2xl:   40px;
+  --text-3xl:   56px;
+
+  --font-normal:    400;
+  --font-medium:    500;
+  --font-semibold:  600;
+  --font-bold:      700;
+
+  --leading-tight:   1.2;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.75;
+}
+
+/* ========================================================================
+   动效 Token
+   ======================================================================== */
+:root {
+  --duration-instant: 0ms;
+  --duration-fast:    120ms;
+  --duration-normal:  200ms;
+  --duration-slow:    350ms;
+  --duration-slower:  500ms;
+
+  --ease-default:      cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-in:           cubic-bezier(0.4, 0, 1, 1);
+  --ease-out:          cubic-bezier(0, 0, 0.2, 1);
+  --ease-spring:       cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-smooth:       cubic-bezier(0.45, 0, 0.55, 1);
+
+  --motion-reduce: 0.01ms;
+}
+
+/* ==================== 减少动效 ==================== */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast:   var(--motion-reduce);
+    --duration-normal: var(--motion-reduce);
+    --duration-slow:   var(--motion-reduce);
+    --duration-slower: var(--motion-reduce);
+    --ease-spring: var(--ease-default);
+  }
+}
+
+/* ========================================================================
+   断点 Token
+   ======================================================================== */
+:root {
+  --bp-sm:  600px;
+  --bp-md:  900px;
+  --bp-lg:  1200px;
+  --bp-xl:  1440px;
+  --bp-2xl: 1920px;
+}
+
+/* ========================================================================
+   工具类
+   ==================================================================== */
+.hidden { display: none !important; }
+.relative { position: relative; }
+.mb-0 { margin-bottom: 0; }
+.mb-1 { margin-bottom: var(--space-1); }
+.mb-2 { margin-bottom: var(--space-2); }
+.mb-3 { margin-bottom: var(--space-3); }
+.mb-4 { margin-bottom: var(--space-4); }
+.text-center { text-align: center; }

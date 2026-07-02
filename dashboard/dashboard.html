@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Trace Dashboard - 浏览时光洞察</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
   <link rel="stylesheet" href="dashboard.css">
-  <link rel="stylesheet" href="../theme.css">
   <script src="../lib/chart.js"></script>
   <script src="../lib/cytoscape.min.js"></script>
   <script src="../lib/html-to-image.js"></script>
@@ -15,55 +16,45 @@
     <!-- 侧边栏 -->
     <aside class="sidebar">
       <div class="sidebar-brand">
-        <span class="brand-icon">◉</span>
+        <span class="brand-icon" data-icon="logo" data-size="20"></span>
         <span class="brand-text">Trace Dashboard</span>
       </div>
-      <nav class="sidebar-nav">
-        <button class="nav-item active" data-view="day">
-          <span class="nav-icon">📅</span>
-          <span>日视图</span>
-        </button>
-        <button class="nav-item" data-view="week">
-          <span class="nav-icon">📊</span>
-          <span>周视图</span>
-        </button>
-        <button class="nav-item" data-view="graph">
-          <span class="nav-icon">🕸️</span>
-          <span>知识图谱</span>
-        </button>
-        <button class="nav-item" data-view="snippets">
-          <span class="nav-icon">💡</span>
-          <span>灵感碎片</span>
-        </button>
-        <button class="nav-item" data-view="categories">
-          <span class="nav-icon">🏷️</span>
-          <span>分类管理</span>
-        </button>
-        <button class="nav-item ai-feature" data-view="ai">
-          <span class="nav-icon">🤖</span>
-          <span>AI 助手</span>
-        </button>
-        <button class="nav-item" data-view="guide">
-          <span class="nav-icon">📖</span>
-          <span>使用指南</span>
-        </button>
+      <nav class="sidebar-nav" role="tablist">
+        <div class="nav-group">
+          <div class="nav-group-label">数据分析</div>
+          <button class="nav-item active" data-view="overview" role="tab" aria-selected="true">
+            <span class="nav-icon" data-icon="calendar" data-size="18"></span>
+            <span>概览</span>
+          </button>
+          <button class="nav-item" data-view="graph" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="network" data-size="18"></span>
+            <span>知识图谱</span>
+          </button>
+        </div>
+        <div class="nav-group">
+          <div class="nav-group-label">知识积累</div>
+          <button class="nav-item" data-view="snippets" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="lightbulb" data-size="18"></span>
+            <span>灵感碎片</span>
+          </button>
+          <button class="nav-item" data-view="sites" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="tag" data-size="18"></span>
+            <span>站点</span>
+          </button>
+          <button class="nav-item ai-feature" data-view="ai" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="bot" data-size="18"></span>
+            <span>AI 助手</span>
+          </button>
+          <button class="nav-item" data-view="guide" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="book" data-size="18"></span>
+            <span>使用指南</span>
+          </button>
+        </div>
       </nav>
       <div class="sidebar-footer">
-        <button id="btn-import" class="btn-text">
-          <span class="nav-icon">📤</span>
-          <span>导入数据</span>
-        </button>
-        <button id="btn-export" class="btn-text">
-          <span class="nav-icon">📥</span>
-          <span>导出数据</span>
-        </button>
-        <button id="btn-theme" class="btn-text" title="切换主题">
-          <span class="nav-icon" id="theme-icon">☀</span>
-          <span>切换主题</span>
-        </button>
-        <button id="btn-clear" class="btn-text danger">
-          <span class="nav-icon">🗑</span>
-          <span>清除数据</span>
+        <button id="btn-settings-nav" class="nav-item" data-view="settings" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="settings" data-size="18"></span>
+          <span>设置</span>
         </button>
       </div>
     </aside>
@@ -71,22 +62,29 @@
     <!-- 主内容 -->
     <main class="main-content">
       <!-- 日视图 -->
-      <section id="view-day" class="view-section active">
+      <section id="view-overview" class="view-section active">
         <header class="view-header">
-          <h2>日视图</h2>
-          <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-day" class="btn-primary ai-feature" title="AI 生成日报">✨ AI 日报</button>
-            <button id="btn-generate-badge" class="btn-primary" title="生成今日印记分享卡片">📷 今日印记</button>
-            <div class="date-selector" style="position:relative">
+          <h2>概览</h2>
+          <div class="header-actions">
+            <button id="btn-ai-overview" class="btn-primary ai-feature" title="AI 生成日报"><span data-icon="sparkles" data-size="16"></span> AI 日报</button>
+            <button id="btn-generate-badge" class="btn-primary" title="生成今日印记分享卡片"><span data-icon="camera" data-size="16"></span> 今日印记</button>
+            <div class="time-tabs" role="tablist">
+              <button class="tab active" data-range="today" role="tab" aria-selected="true">今日</button>
+              <button class="tab" data-range="yesterday" role="tab" aria-selected="false">昨日</button>
+              <button class="tab" data-range="week" role="tab" aria-selected="false">本周</button>
+              <button class="tab" data-range="lastweek" role="tab" aria-selected="false">上周</button>
+              <button class="tab" data-range="custom" role="tab" aria-selected="false">自定义</button>
+            </div>
+            <div class="date-selector relative hidden" id="custom-date-selector">
             <div class="custom-date-trigger" id="day-date-trigger">
               <span class="date-text" id="day-date-text">今日</span>
-              <span class="date-icon">📅</span>
+              <span class="date-icon"><span data-icon="calendar" data-size="14"></span></span>
             </div>
             <div class="calendar-popup hidden" id="day-calendar-popup">
               <div class="cal-header">
-                <button class="cal-nav" id="day-cal-prev">‹</button>
+                <button class="cal-nav" id="day-cal-prev"><span data-icon="chevronLeft" data-size="16"></span></button>
                 <span class="cal-title" id="day-cal-title"></span>
-                <button class="cal-nav" id="day-cal-next">›</button>
+                <button class="cal-nav" id="day-cal-next"><span data-icon="chevronRight" data-size="16"></span></button>
               </div>
               <div class="cal-weekdays">
                 <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
@@ -96,6 +94,7 @@
             </div>
           </div>
         </header>
+        <div class="day-only">
         <div class="stats-cards">
           <div class="stat-card">
             <span id="day-total" class="stat-value">0h 0m</span>
@@ -130,99 +129,8 @@
             <!-- 动态生成 -->
           </div>
         </div>
-
-        <!-- 时光回溯悬浮按钮 -->
-        <button id="btn-timeline-float" class="timeline-float-btn" title="查看今日时光回溯">
-          <span>🌊</span>
-          <span>时光回溯</span>
-        </button>
-
-        <!-- 域名详情弹窗 -->
-        <div id="domain-modal-overlay" class="modal-overlay hidden">
-          <div class="modal-box timeline-modal-box">
-            <div class="timeline-modal-header">
-              <h3>🌐 <span id="domain-modal-title">域名详情</span></h3>
-              <div class="timeline-modal-actions">
-                <button id="domain-modal-close" class="icon-btn" style="font-size:18px">✕</button>
-              </div>
-            </div>
-            <div class="timeline-modal-body" style="max-height:70vh">
-              <div class="stats-cards" id="domain-modal-stats">
-                <div class="stat-card">
-                  <span id="domain-modal-total" class="stat-value">0h 0m</span>
-                  <span class="stat-label">累计时长</span>
-                  <span class="stat-desc">今日浏览累加</span>
-                </div>
-                <div class="stat-card">
-                  <span id="domain-modal-visits" class="stat-value">0</span>
-                  <span class="stat-label">访问次数</span>
-                  <span class="stat-desc">独立会话计数</span>
-                </div>
-                <div class="stat-card">
-                  <span id="domain-modal-avg" class="stat-value">0m</span>
-                  <span class="stat-label">平均停留</span>
-                  <span class="stat-desc">时长÷次数</span>
-                </div>
-                <div class="stat-card">
-                  <span id="domain-modal-depth" class="stat-value">-</span>
-                  <span class="stat-label">阅读深度</span>
-                  <span class="stat-desc">滚动深度均值</span>
-                </div>
-                <div class="stat-card">
-                  <span id="domain-modal-purity" class="stat-value">-</span>
-                  <span class="stat-label">注意力纯度</span>
-                  <span class="stat-desc">可见时长占比</span>
-                </div>
-                <div class="stat-card">
-                  <span id="domain-modal-deep" class="stat-value">0</span>
-                  <span class="stat-label">深度阅读</span>
-                  <span class="stat-desc">深度≥80%次数</span>
-                </div>
-              </div>
-              <div class="chart-card" style="margin-bottom:12px">
-                <h4 style="font-size:13px;color:rgba(148,163,184,0.7);margin-bottom:8px">今日24小时活跃趋势</h4>
-                <div class="chart-wrap" style="height:160px">
-                  <canvas id="domain-modal-chart"></canvas>
-                </div>
-              </div>
-              <div class="chart-card">
-                <h4 style="font-size:13px;color:rgba(148,163,184,0.7);margin-bottom:8px">浏览时间线</h4>
-                <div id="domain-modal-timeline" class="timeline-list" style="max-height:280px;overflow-y:auto;padding-right:4px">
-                  <!-- 动态生成 -->
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
-      </section>
-
-      <!-- 周视图 -->
-      <section id="view-week" class="view-section">
-        <header class="view-header">
-          <h2>周视图</h2>
-          <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-week" class="btn-primary ai-feature" title="AI 生成周报">✨ AI 周报</button>
-            <div class="date-selector" style="position:relative">
-            <span class="date-label">选择一周</span>
-            <div class="custom-date-trigger" id="week-date-trigger">
-              <span class="date-text" id="week-date-text">最近7天</span>
-              <span class="date-icon">📅</span>
-            </div>
-            <div class="calendar-popup hidden" id="week-calendar-popup">
-              <div class="cal-header">
-                <button class="cal-nav" id="week-cal-prev">‹</button>
-                <span class="cal-title" id="week-cal-title"></span>
-                <button class="cal-nav" id="week-cal-next">›</button>
-              </div>
-              <div class="cal-weekdays">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
-              </div>
-              <div class="cal-days" id="week-cal-days"></div>
-              <div class="cal-week-hint" id="week-cal-hint"></div>
-            </div>
-            </div>
-          </div>
-        </header>
+        <div class="week-only hidden">
         <div class="stats-cards">
           <div class="stat-card">
             <span id="week-total" class="stat-value">0h 0m</span>
@@ -265,27 +173,29 @@
             <!-- 动态生成 -->
           </div>
         </div>
+        </div>
+
       </section>
 
       <!-- 灵感碎片视图 -->
       <section id="view-snippets" class="view-section">
         <header class="view-header">
           <h2>灵感碎片</h2>
-          <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-snippets" class="btn-primary hidden ai-feature" title="AI 汇总选中的碎片">✨ AI 汇总</button>
-            <button id="btn-export-snippets" class="btn-primary">📥 导出 CSV</button>
+          <div class="header-actions">
+            <button id="btn-ai-snippets" class="btn-primary hidden ai-feature" title="AI 汇总选中的碎片"><span data-icon="sparkles" data-size="16"></span> AI 汇总</button>
+            <button id="btn-export-snippets" class="btn-primary"><span data-icon="download" data-size="16"></span> 导出 CSV</button>
           </div>
         </header>
         <div class="snippet-info-bar">
           <div class="snippet-info-item">
-            <span class="info-icon">📋</span>
+            <span class="info-icon"><span data-icon="copy" data-size="16"></span></span>
             <div>
               <strong>如何获取</strong>
               <span>浏览网页时选中任意文字，按 Ctrl+C 复制即可自动收录（需在设置中开启「灵感捕手」）</span>
             </div>
           </div>
           <div class="snippet-info-item">
-            <span class="info-icon">🔒</span>
+            <span class="info-icon"><span data-icon="info" data-size="16"></span></span>
             <div>
               <strong>存储原则</strong>
               <span>所有碎片仅保存在浏览器本地 IndexedDB，不上传任何服务器，随用随走</span>
@@ -306,19 +216,19 @@
           <span id="snippet-selected-count" class="snippet-selected-count hidden">已选 0 条</span>
         </div>
         <div class="snippet-filters">
-          <div class="search-box" style="position:relative;flex:1">
+          <div class="search-box relative" style="flex:1">
             <input id="snippet-keyword-input" type="text" placeholder="搜索碎片内容..." autocomplete="off">
           </div>
-          <div class="date-selector" style="position:relative">
+          <div class="date-selector relative">
             <div class="custom-date-trigger" id="snippet-date-trigger">
               <span class="date-text" id="snippet-date-text">今日</span>
-              <span class="date-icon">📅</span>
+              <span class="date-icon"><span data-icon="calendar" data-size="14"></span></span>
             </div>
             <div class="calendar-popup hidden" id="snippet-calendar-popup">
               <div class="cal-header">
-                <button class="cal-nav" id="snippet-cal-prev">‹</button>
+                <button class="cal-nav" id="snippet-cal-prev"><span data-icon="chevronLeft" data-size="16"></span></button>
                 <span class="cal-title" id="snippet-cal-title"></span>
-                <button class="cal-nav" id="snippet-cal-next">›</button>
+                <button class="cal-nav" id="snippet-cal-next"><span data-icon="chevronRight" data-size="16"></span></button>
               </div>
               <div class="cal-weekdays">
                 <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
@@ -334,59 +244,98 @@
       </section>
 
       <!-- 分类管理 -->
-      <section id="view-categories" class="view-section">
+      <!-- 站点视图（域名排行 + 分类管理） -->
+      <section id="view-sites" class="view-section">
         <header class="view-header">
-          <h2>分类管理</h2>
-          <div style="display:flex;gap:8px">
-            <button id="btn-ai-categorize" class="btn-primary ai-feature">🤖 AI分类</button>
-            <button id="btn-add-category" class="btn-primary">➕ 新建分类</button>
+          <h2>站点</h2>
+          <div class="header-actions">
+            <button id="btn-ai-categorize" class="btn-primary ai-feature"><span data-icon="bot" data-size="16"></span> AI分类</button>
+            <button id="btn-add-category" class="btn-primary"><span data-icon="plus" data-size="16"></span> 新建分类</button>
           </div>
         </header>
-        <div class="category-hint">
-          <p><strong>匹配域名：</strong>当访问的网址域名与列表中的域名匹配时，自动归入该分类。支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code> 可匹配所有子域名）。每行填写一个。</p>
-          <p class="ai-feature"><strong>AI 分类：</strong>点击「🤖 AI分类」按钮，系统会自动获取当前未分类的域名，通过大模型分析其内容类型并归入合适的分类。已有分类的数据不会被修改。</p>
-          <p><strong>优先级：</strong>如果同时命中多个分类，按规则列表中的顺序优先。可拖动卡片左侧手柄调整顺序。</p>
-        </div>
-        <div id="category-list" class="category-list">
-          <div class="empty-tip">加载中...</div>
+        <div class="sites-layout">
+          <!-- 左侧：仅分类筛选 -->
+          <aside class="category-sidebar">
+            <h4 class="sidebar-section-title">分类筛选</h4>
+            <div class="category-filter-list" id="category-filter-list">
+              <!-- 动态生成 -->
+            </div>
+          </aside>
+          <!-- 右侧：Tab 切换 -->
+          <div class="sites-main">
+            <!-- Tab 导航 -->
+            <div class="sites-tabs">
+              <button class="sites-tab active" data-tab="categorization">域名分类</button>
+              <button class="sites-tab" data-tab="management">分类管理</button>
+            </div>
+            <!-- Tab 内容：域名分类 -->
+            <div class="sites-tab-content active" data-tab-content="categorization">
+              <div class="domain-cat-toolbar">
+                <div class="domain-cat-search">
+                  <span data-icon="search" data-size="14"></span>
+                  <input type="text" id="domain-cat-search-input" placeholder="搜索域名…" />
+                </div>
+                <div class="domain-cat-batch" id="domain-cat-batch-bar">
+                  <label class="domain-cat-select-all">
+                    <input type="checkbox" id="domain-cat-select-all" />
+                    <span>全选</span>
+                  </label>
+                  <span class="domain-cat-selected-count" id="domain-cat-selected-count">未选</span>
+                  <select id="domain-cat-batch-select" class="domain-cat-batch-select" disabled>
+                    <option value="">批量分配分类…</option>
+                  </select>
+                </div>
+              </div>
+              <div id="domain-cat-list" class="domain-cat-list">
+                <!-- 动态生成 -->
+              </div>
+            </div>
+            <!-- Tab 内容：分类管理 -->
+            <div class="sites-tab-content" data-tab-content="management">
+              <div class="cat-mgmt-hint">支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code>）。拖动卡片调整优先级。</div>
+              <div id="category-list" class="category-list-full">
+                <div class="empty-tip">加载中...</div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
       <!-- AI 助手视图 -->
       <section id="view-ai" class="view-section ai-feature">
         <header class="view-header">
-          <h2>🤖 AI 助手</h2>
+          <h2>AI 助手</h2>
           <span class="ai-status-badge" id="ai-status-badge">未配置</span>
         </header>
 
         <!-- AI 能力概览 -->
         <div class="ai-capabilities-grid">
           <div class="ai-cap-card" data-cap="daily">
-            <div class="ai-cap-icon">📅</div>
+            <div class="ai-cap-icon"><span data-icon="calendar" data-size="16"></span></div>
             <div class="ai-cap-title">AI 日报</div>
             <div class="ai-cap-desc">在日视图一键生成个性化浏览总结，回顾当天的知识探索旅程</div>
             <div class="ai-cap-tag">日视图可用</div>
           </div>
           <div class="ai-cap-card" data-cap="weekly">
-            <div class="ai-cap-icon">📊</div>
+            <div class="ai-cap-icon"><span data-icon="chart" data-size="16"></span></div>
             <div class="ai-cap-title">AI 周报</div>
             <div class="ai-cap-desc">周趋势深度分析，发现你的浏览模式与知识关注焦点变化</div>
             <div class="ai-cap-tag">周视图可用</div>
           </div>
           <div class="ai-cap-card" data-cap="snippets">
-            <div class="ai-cap-icon">💡</div>
+            <div class="ai-cap-icon"><span data-icon="lightbulb" data-size="16"></span></div>
             <div class="ai-cap-title">灵感 AI 汇总</div>
             <div class="ai-cap-desc">多选灵感碎片，AI 自动提炼核心观点、关联关系与可执行洞察</div>
             <div class="ai-cap-tag">灵感碎片可用</div>
           </div>
           <div class="ai-cap-card" data-cap="categorize">
-            <div class="ai-cap-icon">🏷️</div>
+            <div class="ai-cap-icon"><span data-icon="tag" data-size="16"></span></div>
             <div class="ai-cap-title">AI 智能分类</div>
             <div class="ai-cap-desc">自动分析未分类域名的内容类型，智能归入合适的分类，省时省力</div>
             <div class="ai-cap-tag">分类管理可用</div>
           </div>
           <div class="ai-cap-card" data-cap="insight">
-            <div class="ai-cap-icon">🕸️</div>
+            <div class="ai-cap-icon"><span data-icon="network" data-size="16"></span></div>
             <div class="ai-cap-title">AI 图谱洞察</div>
             <div class="ai-cap-desc">基于知识图谱的浏览路径，AI 深度分析你的知识结构与探索模式</div>
             <div class="ai-cap-tag">知识图谱可用</div>
@@ -395,31 +344,31 @@
 
         <!-- AI 功能特性 -->
         <div class="ai-config-card">
-          <h3>✨ AI 能力特性</h3>
+          <h3>AI 能力特性</h3>
           <div class="ai-feature-grid">
             <div class="ai-feature-item">
-              <div class="ai-feature-icon">🧠</div>
+              <div class="ai-feature-icon"><span data-icon="bot" data-size="16"></span></div>
               <div class="ai-feature-info">
                 <div class="ai-feature-title">智能总结</div>
                 <div class="ai-feature-desc">大模型自动理解浏览数据上下文，生成有洞察力、有温度的总结文字，而非简单数据罗列</div>
               </div>
             </div>
             <div class="ai-feature-item">
-              <div class="ai-feature-icon">🔍</div>
+              <div class="ai-feature-icon"><span data-icon="search" data-size="16"></span></div>
               <div class="ai-feature-info">
                 <div class="ai-feature-title">内容洞察</div>
                 <div class="ai-feature-desc">分析页面关键词、分类分布与浏览路径，发现你潜藏的知识兴趣与信息消费习惯</div>
               </div>
             </div>
             <div class="ai-feature-item">
-              <div class="ai-feature-icon">📝</div>
+              <div class="ai-feature-icon"><span data-icon="edit" data-size="16"></span></div>
               <div class="ai-feature-info">
                 <div class="ai-feature-title">灵感提炼</div>
                 <div class="ai-feature-desc">从碎片化的复制记录中提炼主题脉络，自动识别关联概念，构建知识网络</div>
               </div>
             </div>
             <div class="ai-feature-item">
-              <div class="ai-feature-icon">🔒</div>
+              <div class="ai-feature-icon"><span data-icon="info" data-size="16"></span></div>
               <div class="ai-feature-info">
                 <div class="ai-feature-title">隐私优先</div>
                 <div class="ai-feature-desc">API Key 仅保存在本地 IndexedDB，AI 请求直接从浏览器发出，不经过任何中间服务器</div>
@@ -430,7 +379,7 @@
 
         <!-- 使用指引 -->
         <div class="ai-config-card">
-          <h3>📖 快速使用指引</h3>
+          <h3>快速使用指引</h3>
           <div class="ai-guide-steps">
             <div class="ai-guide-step">
               <div class="ai-step-num">1</div>
@@ -450,7 +399,7 @@
               <div class="ai-step-num">3</div>
               <div class="ai-step-content">
                 <div class="ai-step-title">在各模块使用 AI</div>
-                <div class="ai-step-desc">前往日视图、周视图、灵感碎片、知识图谱等页面，点击 ✨ AI 按钮即可体验</div>
+                <div class="ai-step-desc">前往日视图、周视图、灵感碎片、知识图谱等页面，点击 AI 按钮即可体验</div>
               </div>
             </div>
           </div>
@@ -458,7 +407,7 @@
 
         <!-- 配置区域 -->
         <div class="ai-config-card">
-          <h3>⚙️ 大模型连接配置</h3>
+          <h3>大模型连接配置</h3>
           <p class="ai-config-hint">所有数据仅在本地处理，API 调用直接由浏览器发起，不经过任何中间服务器。你的 API Key 仅保存在本地 IndexedDB 中。</p>
           <div class="ai-config-form">
             <div class="ai-config-field">
@@ -506,7 +455,7 @@
 
         <!-- 支持的服务商说明 -->
         <div class="ai-config-card">
-          <h3>🌐 支持的模型服务</h3>
+          <h3>支持的模型服务</h3>
           <div class="ai-provider-grid">
             <div class="ai-provider-item">
               <div class="ai-provider-name">阿里云百炼</div>
@@ -533,7 +482,7 @@
               <div class="ai-provider-desc">llama3 / qwen2 / mistral / phi3 等</div>
             </div>
           </div>
-          <p class="ai-config-hint" style="margin-top:12px;margin-bottom:0;">只要提供 OpenAI 兼容接口的服务均可使用，包括但不限于 LM Studio、One API、FastGPT 等。</p>
+          <p class="ai-config-hint mt-3 mb-0">只要提供 OpenAI 兼容接口的服务均可使用，包括但不限于 LM Studio、One API、FastGPT 等。</p>
         </div>
       </section>
 
@@ -541,19 +490,20 @@
       <section id="view-graph" class="view-section">
         <header class="view-header">
           <h2>知识图谱</h2>
-          <div style="display:flex;align-items:center;gap:10px">
-            <button id="btn-ai-insight" class="btn-primary ai-feature" title="AI 深度分析图谱与浏览路径">✨ AI 洞察</button>
-            <div class="date-selector" style="position:relative">
+          <div class="header-actions">
+            <button id="btn-ai-insight" class="btn-primary ai-feature" title="AI 深度分析图谱与浏览路径"><span data-icon="sparkles" data-size="16"></span> AI 洞察</button>
+            <button id="btn-graph-focus" class="btn-secondary" title="聚焦最大节点"><span data-icon="focus" data-size="16"></span> 聚焦</button>
+            <div class="date-selector relative">
               <div class="custom-date-trigger" id="graph-date-trigger">
                 <span class="date-text" id="graph-date-text">最近7天</span>
-                <span class="date-icon">📅</span>
+                <span class="date-icon"><span data-icon="calendar" data-size="14"></span></span>
               </div>
-              <div class="calendar-popup hidden" id="graph-calendar-popup">
-                <div class="cal-header">
-                  <button class="cal-nav" id="graph-cal-prev">‹</button>
-                  <span class="cal-title" id="graph-cal-title"></span>
-                  <button class="cal-nav" id="graph-cal-next">›</button>
-                </div>
+            <div class="calendar-popup hidden" id="graph-calendar-popup">
+              <div class="cal-header">
+                <button class="cal-nav" id="graph-cal-prev"><span data-icon="chevronLeft" data-size="16"></span></button>
+                <span class="cal-title" id="graph-cal-title"></span>
+                <button class="cal-nav" id="graph-cal-next"><span data-icon="chevronRight" data-size="16"></span></button>
+              </div>
                 <div class="cal-weekdays">
                   <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
                 </div>
@@ -584,10 +534,10 @@
         <!-- 图谱导读 -->
         <div class="chart-card graph-guide-card" id="graph-guide-card">
           <div class="graph-guide-header" id="graph-guide-toggle">
-            <span class="graph-guide-icon">📖</span>
+            <span class="graph-guide-icon" data-icon="book" data-size="16"></span>
             <span class="graph-guide-title">图谱导读</span>
             <span class="graph-guide-hint">这是什么？如何看懂？有什么用？</span>
-            <span class="graph-guide-arrow" id="graph-guide-arrow">▼</span>
+            <span class="graph-guide-arrow" id="graph-guide-arrow" data-icon="chevronDown" data-size="12"></span>
           </div>
           <div class="graph-guide-body" id="graph-guide-body">
             <div class="graph-guide-section">
@@ -636,17 +586,21 @@
         <div class="chart-card graph-card">
           <div id="graph-container" class="graph-container">
             <div class="empty-tip">加载中...</div>
-          </div>
-        </div>
-        <div class="chart-card" id="graph-detail-card" style="display:none">
-          <h3>节点详情</h3>
-          <div id="graph-node-detail"></div>
-          <div id="graph-node-ai-insight" class="node-ai-insight ai-feature" style="display:none">
-            <div class="node-ai-insight-header">
-              <span>🤖 AI 解读</span>
-              <button id="btn-node-ai-insight" class="btn-icon" title="生成 AI 解读">✨</button>
+            <!-- 节点详情抽屉 -->
+            <div class="graph-detail-drawer" id="graph-detail-card">
+              <div class="graph-detail-drawer-header">
+                <h3>节点详情</h3>
+                <button id="graph-detail-close" class="icon-btn" title="关闭"><span data-icon="x" data-size="18"></span></button>
+              </div>
+              <div id="graph-node-detail"></div>
+              <div id="graph-node-ai-insight" class="node-ai-insight ai-feature hidden">
+                <div class="node-ai-insight-header">
+                  <span><span data-icon="bot" data-size="16"></span> AI 解读</span>
+                  <button id="btn-node-ai-insight" class="btn-icon" title="生成 AI 解读"><span data-icon="sparkles" data-size="16"></span></button>
+                </div>
+                <div id="node-ai-insight-content" class="node-ai-insight-content"></div>
+              </div>
             </div>
-            <div id="node-ai-insight-content" class="node-ai-insight-content"></div>
           </div>
         </div>
       </section>
@@ -654,14 +608,136 @@
       <!-- 使用指南 -->
       <section id="view-guide" class="view-section">
         <header class="view-header">
-          <h2>📖 使用指南</h2>
+          <h2>使用指南</h2>
         </header>
         <div id="guide-content" class="guide-content">
           <!-- 动态生成 -->
         </div>
       </section>
 
+      <!-- 设置 -->
+      <section id="view-settings" class="view-section">
+        <header class="view-header">
+          <h2>设置</h2>
+        </header>
+        <div class="settings-groups">
+          <!-- 通用 -->
+          <div class="card settings-card">
+            <div class="settings-card-header">
+              <span class="settings-card-icon" data-icon="palette" data-size="18"></span>
+              <h3 class="card-title">通用</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">主题模式</span>
+                <span class="setting-row-desc">选择深色、浅色或跟随系统</span>
+              </div>
+              <div class="segment-control" id="theme-mode-control" role="radiogroup" aria-label="主题模式">
+                <button class="seg active" data-theme-mode="dark" role="radio" aria-checked="true">深色</button>
+                <button class="seg" data-theme-mode="light" role="radio" aria-checked="false">浅色</button>
+                <button class="seg" data-theme-mode="auto" role="radio" aria-checked="false">跟随系统</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">主题色</span>
+                <span class="setting-row-desc">个性化品牌色调</span>
+              </div>
+              <input type="color" id="setting-theme-color" value="#3b82f6" class="color-picker" aria-label="主题色">
+            </div>
+          </div>
+
+          <!-- 追踪 -->
+          <div class="card settings-card">
+            <div class="settings-card-header">
+              <span class="settings-card-icon" data-icon="activity" data-size="18"></span>
+              <h3 class="card-title">追踪</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">数据采集</span>
+                <span class="setting-row-desc">记录浏览时长与会话</span>
+              </div>
+              <input type="checkbox" id="setting-tracking" class="toggle" checked role="switch" aria-label="数据采集">
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">显示 Badge 时长</span>
+                <span class="setting-row-desc">在扩展图标上显示今日总时长</span>
+              </div>
+              <input type="checkbox" id="setting-badge" class="toggle" checked role="switch" aria-label="Badge 时长">
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">采集阅读深度数据</span>
+                <span class="setting-row-desc">追踪页面滚动深度与注意力</span>
+              </div>
+              <input type="checkbox" id="setting-reading-depth" class="toggle" checked role="switch" aria-label="阅读深度">
+            </div>
+          </div>
+
+          <!-- 灵感 -->
+          <div class="card settings-card">
+            <div class="settings-card-header">
+              <span class="settings-card-icon" data-icon="lightbulb" data-size="18"></span>
+              <h3 class="card-title">灵感</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">启用灵感捕手</span>
+                <span class="setting-row-desc">在任意网页快速保存摘录</span>
+              </div>
+              <input type="checkbox" id="setting-snippets" class="toggle" role="switch" aria-label="灵感捕手">
+            </div>
+          </div>
+
+          <!-- AI 助手 -->
+          <div class="card settings-card">
+            <div class="settings-card-header">
+              <span class="settings-card-icon" data-icon="bot" data-size="18"></span>
+              <h3 class="card-title">AI 助手</h3>
+            </div>
+            <div class="setting-row">
+              <div class="setting-row-label">
+                <span class="setting-row-name">启用 AI 功能</span>
+                <span class="setting-row-desc">日报、周报、智能洞察等</span>
+              </div>
+              <input type="checkbox" id="setting-ai-enabled" class="toggle" role="switch" aria-label="AI 功能">
+            </div>
+            <p class="setting-hint">配置 AI 后，可在各视图使用 AI 日报、周报、洞察等功能。<a href="#" id="btn-goto-ai" class="link ai-feature">前往 AI 配置 →</a></p>
+          </div>
+
+          <!-- 数据 -->
+          <div class="card settings-card">
+            <div class="settings-card-header">
+              <span class="settings-card-icon" data-icon="database" data-size="18"></span>
+              <h3 class="card-title">数据</h3>
+            </div>
+            <div class="setting-actions">
+              <button id="btn-import" class="btn btn-secondary btn-block">
+                <span data-icon="upload" data-size="16"></span>
+                <span>导入数据</span>
+              </button>
+              <button id="btn-export" class="btn btn-secondary btn-block">
+                <span data-icon="download" data-size="16"></span>
+                <span>导出数据</span>
+              </button>
+              <button id="btn-clear" class="btn btn-danger btn-block">
+                <span data-icon="trash" data-size="16"></span>
+                <span>清除所有数据</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
     </main>
+
+    <!-- 时光回溯悬浮按钮（独立于视图，position:fixed 不受父级 transform 影响） -->
+    <button id="btn-timeline-float" class="timeline-float-btn hidden" title="查看今日时光回溯">
+      <span data-icon="waves" data-size="16"></span>
+      <span>时光回溯</span>
+    </button>
   </div>
 
   <!-- AI 结果弹窗 -->
@@ -669,12 +745,74 @@
     <div class="modal-box ai-modal-box">
       <div class="ai-modal-header">
         <h3 id="ai-result-title">AI 总结</h3>
-        <button id="ai-result-close" class="icon-btn" style="font-size:18px">✕</button>
+        <button id="ai-result-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
+      </div>
+      <div id="ai-progress-bar" class="ai-progress-bar hidden">
+        <div class="ai-progress-fill" id="ai-progress-fill"></div>
       </div>
       <div id="ai-result-content" class="ai-result-content"></div>
       <div class="ai-modal-footer">
-        <button id="ai-result-copy" class="btn-secondary">📋 复制全文</button>
+        <button id="ai-result-copy" class="btn-secondary"><span data-icon="copy" data-size="16"></span> 复制全文</button>
+        <button id="ai-result-cancel" class="btn-secondary hidden"><span data-icon="x" data-size="16"></span> 取消生成</button>
         <span id="ai-result-status" class="ai-status"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 域名详情弹窗（根级别，避免 view-section 的 transform 破坏 position:fixed） -->
+  <div id="domain-modal-overlay" class="modal-overlay hidden">
+    <div class="modal-box timeline-modal-box">
+      <div class="timeline-modal-header">
+        <h3><span id="domain-modal-title">域名详情</span></h3>
+        <div class="timeline-modal-actions">
+          <button id="domain-modal-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
+        </div>
+      </div>
+      <div class="timeline-modal-body modal-body-tall">
+        <div class="stats-cards" id="domain-modal-stats">
+          <div class="stat-card">
+            <span id="domain-modal-total" class="stat-value">0h 0m</span>
+            <span class="stat-label">累计时长</span>
+            <span class="stat-desc">今日浏览累加</span>
+          </div>
+          <div class="stat-card">
+            <span id="domain-modal-visits" class="stat-value">0</span>
+            <span class="stat-label">访问次数</span>
+            <span class="stat-desc">独立会话计数</span>
+          </div>
+          <div class="stat-card">
+            <span id="domain-modal-avg" class="stat-value">0m</span>
+            <span class="stat-label">平均停留</span>
+            <span class="stat-desc">时长÷次数</span>
+          </div>
+          <div class="stat-card">
+            <span id="domain-modal-depth" class="stat-value">-</span>
+            <span class="stat-label">阅读深度</span>
+            <span class="stat-desc">滚动深度均值</span>
+          </div>
+          <div class="stat-card">
+            <span id="domain-modal-purity" class="stat-value">-</span>
+            <span class="stat-label">注意力纯度</span>
+            <span class="stat-desc">可见时长占比</span>
+          </div>
+          <div class="stat-card">
+            <span id="domain-modal-deep" class="stat-value">0</span>
+            <span class="stat-label">深度阅读</span>
+            <span class="stat-desc">深度≥80%次数</span>
+          </div>
+        </div>
+        <div class="chart-card mb-3">
+          <h4 class="sub-card-title">今日24小时活跃趋势</h4>
+          <div class="chart-wrap chart-wrap-sm">
+            <canvas id="domain-modal-chart"></canvas>
+          </div>
+        </div>
+        <div class="chart-card">
+          <h4 class="sub-card-title">浏览时间线</h4>
+          <div id="domain-modal-timeline" class="timeline-list timeline-list-scroll">
+            <!-- 动态生成 -->
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -683,15 +821,15 @@
   <div id="timeline-modal" class="modal-overlay hidden">
     <div class="modal-box timeline-modal-box">
       <div class="timeline-modal-header">
-        <h3>🌊 时光回溯 · <span id="timeline-modal-date"></span></h3>
-        <div style="display:flex;align-items:center;gap:8px">
+        <h3>时光回溯 · <span id="timeline-modal-date"></span></h3>
+        <div class="header-actions">
           <div class="timeline-zoom-controls">
-            <button id="timeline-zoom-out" class="zoom-btn" title="缩小">−</button>
+            <button id="timeline-zoom-out" class="zoom-btn" title="缩小"><span data-icon="minus" data-size="14"></span></button>
             <span id="timeline-zoom-label" class="zoom-label">1x</span>
-            <button id="timeline-zoom-in" class="zoom-btn" title="放大">+</button>
-            <button id="timeline-zoom-reset" class="zoom-btn" title="重置视图" style="margin-left:4px">⟲</button>
+            <button id="timeline-zoom-in" class="zoom-btn" title="放大"><span data-icon="plus" data-size="14"></span></button>
+            <button id="timeline-zoom-reset" class="zoom-btn" title="重置视图" style="margin-left:4px"><span data-icon="refresh" data-size="14"></span></button>
           </div>
-          <button id="timeline-modal-close" class="icon-btn" style="font-size:18px">✕</button>
+          <button id="timeline-modal-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
         </div>
       </div>
       <div class="timeline-modal-body">
@@ -708,7 +846,7 @@
             <span>彩色圆点 — 单次浏览会话（颜色 = 网站分类）</span>
           </div>
           <div class="legend-item">
-            <span class="legend-icon">🖱</span>
+            <span class="legend-icon"><span data-icon="info" data-size="14"></span></span>
             <span>滚轮缩放 / 拖拽平移 / 点击圆点查看详情</span>
           </div>
         </div>
@@ -763,6 +901,7 @@
   </div>
 
   <script src="../lib/marked.min.js"></script>
+  <script src="../lib/icons.js"></script>
   <script src="../theme.js"></script>
   <script src="dashboard.js"></script>
 </body>
