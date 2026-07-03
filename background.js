@@ -81,10 +81,23 @@ async function getUncategorizedDomains() {
     req.onerror = () => reject(req.error);
   });
 
-  const uncategorizedDomains = new Set();
+  // 按域名聚合，取最后一次访问的分类（与 getAllDomainAggregates 保持一致）
+  const domainCategoryMap = {};
   for (const session of sessions) {
-    if (normalizeCategory(session.category) === '其他') {
-      uncategorizedDomains.add(session.domain);
+    const domain = session.domain;
+    if (!domain) continue;
+    if (!domainCategoryMap[domain] || session.startTime > domainCategoryMap[domain].lastTime) {
+      domainCategoryMap[domain] = {
+        category: normalizeCategory(session.category),
+        lastTime: session.startTime || 0
+      };
+    }
+  }
+
+  const uncategorizedDomains = new Set();
+  for (const [domain, info] of Object.entries(domainCategoryMap)) {
+    if (info.category === '其他') {
+      uncategorizedDomains.add(domain);
     }
   }
 
@@ -585,9 +598,9 @@ async function updateDailyStats(session) {
 
       // 按时长降序排列 topDomains
       stats.topDomains.sort((a, b) => b.duration - a.duration);
-      // 只保留 top 20，控制存储大小
-      if (stats.topDomains.length > 20) {
-        stats.topDomains = stats.topDomains.slice(0, 20);
+      // 保留 top 100（原为 20，提升至 100 以确保站点视图可见性）
+      if (stats.topDomains.length > 100) {
+        stats.topDomains = stats.topDomains.slice(0, 100);
       }
 
       store.put(stats);
@@ -901,6 +914,66 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         req.onerror = () => sendResponse({ stats: null, error: req.error?.message });
       }
 
+      // ---- 获取所有域名聚合统计（全历史） ----
+      else if (request.type === 'getAllDomainAggregates') {
+        const tx = db.transaction('sessions', 'readonly');
+        const store = tx.objectStore('sessions');
+        const req = store.getAll();
+        req.onsuccess = () => {
+          const sessions = req.result || [];
+          const map = {};
+          sessions.forEach(s => {
+            const domain = s.domain;
+            if (!domain) return;
+            if (!map[domain]) {
+              map[domain] = { domain, duration: 0, visits: 0, category: s.category || '其他', lastTime: 0 };
+            }
+            map[domain].duration += (s.duration || 0);
+            map[domain].visits += 1;
+            if (s.startTime > map[domain].lastTime) {
+              map[domain].category = s.category || '其他';
+              map[domain].lastTime = s.startTime;
+            }
+          });
+          const list = Object.values(map).sort((a, b) => b.duration - a.duration);
+          sendResponse({ domains: list });
+        };
+        req.onerror = () => sendResponse({ domains: [], error: req.error?.message });
+      }
+
+      // ---- 获取域名近N天历史 ----
+      else if (request.type === 'getDomainHistory') {
+        const { domain, days = 30 } = request;
+        const cutoff = Date.now() - days * 86400000;
+        const tx = db.transaction('sessions', 'readonly');
+        const store = tx.objectStore('sessions');
+        const index = store.index('domain');
+        const req = index.getAll(domain);
+        req.onsuccess = () => {
+          const allSessions = req.result || [];
+          const sessions = allSessions.filter(s => s.startTime >= cutoff).sort((a, b) => b.startTime - a.startTime);
+          const dateMap = {};
+          let totalDuration = 0;
+          let totalVisits = 0;
+          sessions.forEach(s => {
+            const date = s.date || getDateString(s.startTime);
+            if (!dateMap[date]) dateMap[date] = { date, duration: 0, visits: 0 };
+            dateMap[date].duration += (s.duration || 0);
+            dateMap[date].visits += 1;
+            totalDuration += (s.duration || 0);
+            totalVisits += 1;
+          });
+          // 补齐最近N天（无数据则为0）
+          const history = [];
+          for (let i = days - 1; i >= 0; i--) {
+            const d = getDateString(Date.now() - i * 86400000);
+            history.push(dateMap[d] || { date: d, duration: 0, visits: 0 });
+          }
+          sendResponse({ history, totalDuration, totalVisits, sessions });
+        };
+        req.onerror = () => sendResponse({ history: [], error: req.error?.message });
+      }
+
       // ---- 获取今日阅读深度汇总 ----
       else if (request.type === 'getReadingSummary') {
         const today = getDateString(Date.now());
@@ -969,6 +1042,69 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         sendResponse({ success: true });
       }
 
+      // ---- 更新灵感碎片标签 ----
+      else if (request.type === 'updateSnippetTags') {
+        const { id, userTags } = request;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readwrite');
+          const store = tx.objectStore('snippets');
+          const getReq = store.get(id);
+          getReq.onsuccess = () => {
+            const snippet = getReq.result;
+            if (snippet) {
+              snippet.userTags = userTags || [];
+              store.put(snippet);
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        sendResponse({ success: true });
+      }
+
+      // ---- 更新灵感碎片内容（编辑） ----
+      else if (request.type === 'updateSnippet') {
+        const { id, updates } = request;
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readwrite');
+          const store = tx.objectStore('snippets');
+          const getReq = store.get(id);
+          getReq.onsuccess = () => {
+            const snippet = getReq.result;
+            if (snippet) {
+              if (updates.text !== undefined) snippet.text = updates.text;
+              if (updates.keywords !== undefined) snippet.keywords = updates.keywords;
+              store.put(snippet);
+            }
+          };
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+        sendResponse({ success: true });
+      }
+
+      // ---- 切换灵感碎片收藏状态 ----
+      else if (request.type === 'toggleSnippetStar') {
+        const { id } = request;
+        const result = await new Promise((resolve, reject) => {
+          const tx = db.transaction('snippets', 'readwrite');
+          const store = tx.objectStore('snippets');
+          const getReq = store.get(id);
+          getReq.onsuccess = () => {
+            const snippet = getReq.result;
+            if (snippet) {
+              snippet.starred = !snippet.starred;
+              store.put(snippet);
+              resolve(snippet.starred);
+            } else {
+              resolve(false);
+            }
+          };
+          getReq.onerror = () => reject(getReq.error);
+        });
+        sendResponse({ starred: result });
+      }
+
       // ---- 获取灵感碎片统计 ----
       else if (request.type === 'getSnippetStats') {
         const today = getDateString(Date.now());
@@ -991,6 +1127,40 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           .slice(0, 5)
           .map(([k]) => k);
         sendResponse({ totalCount: snippets.length, todayCount, topKeywords });
+      }
+
+      // ---- 模型列表缓存 ----
+      else if (request.type === 'getCachedModels') {
+        const { provider } = request;
+        const db = await initDB();
+        const cached = await new Promise((resolve) => {
+          const tx = db.transaction('settings', 'readonly');
+          const req = tx.objectStore('settings').get(`ai_models_cache_${provider || 'default'}`);
+          req.onsuccess = () => {
+            const val = req.result?.value;
+            if (val && (Date.now() - val.ts < 24 * 60 * 60 * 1000)) {
+              resolve(val.models);
+            } else {
+              resolve(null);
+            }
+          };
+          req.onerror = () => resolve(null);
+        });
+        sendResponse({ models: cached });
+      }
+      else if (request.type === 'setCachedModels') {
+        const { provider, models } = request;
+        const db = await initDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction('settings', 'readwrite');
+          const req = tx.objectStore('settings').put({
+            key: `ai_models_cache_${provider || 'default'}`,
+            value: { models, ts: Date.now() }
+          });
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+        sendResponse({ success: true });
       }
 
       // ---- 导出所有数据 ----

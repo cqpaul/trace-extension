@@ -39,11 +39,7 @@
           </button>
           <button class="nav-item" data-view="sites" role="tab" aria-selected="false">
             <span class="nav-icon" data-icon="tag" data-size="18"></span>
-            <span>站点</span>
-          </button>
-          <button class="nav-item ai-feature" data-view="ai" role="tab" aria-selected="false">
-            <span class="nav-icon" data-icon="bot" data-size="18"></span>
-            <span>AI 助手</span>
+            <span>域名管理</span>
           </button>
           <button class="nav-item" data-view="guide" role="tab" aria-selected="false">
             <span class="nav-icon" data-icon="book" data-size="18"></span>
@@ -76,24 +72,25 @@
               <button class="tab" data-range="custom" role="tab" aria-selected="false">自定义</button>
             </div>
             <div class="date-selector relative hidden" id="custom-date-selector">
-            <div class="custom-date-trigger" id="day-date-trigger">
-              <span class="date-text" id="day-date-text">今日</span>
-              <span class="date-icon"><span data-icon="calendar" data-size="14"></span></span>
-            </div>
-            <div class="calendar-popup hidden" id="day-calendar-popup">
-              <div class="cal-header">
-                <button class="cal-nav" id="day-cal-prev"><span data-icon="chevronLeft" data-size="16"></span></button>
-                <span class="cal-title" id="day-cal-title"></span>
-                <button class="cal-nav" id="day-cal-next"><span data-icon="chevronRight" data-size="16"></span></button>
+              <div class="custom-date-trigger" id="day-date-trigger">
+                <span class="date-text" id="day-date-text">今日</span>
+                <span class="date-icon"><span data-icon="calendar" data-size="14"></span></span>
               </div>
-              <div class="cal-weekdays">
-                <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+              <div class="calendar-popup hidden" id="day-calendar-popup">
+                <div class="cal-header">
+                  <button class="cal-nav" id="day-cal-prev"><span data-icon="chevronLeft" data-size="16"></span></button>
+                  <span class="cal-title" id="day-cal-title"></span>
+                  <button class="cal-nav" id="day-cal-next"><span data-icon="chevronRight" data-size="16"></span></button>
+                </div>
+                <div class="cal-weekdays">
+                  <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+                </div>
+                <div class="cal-days" id="day-cal-days"></div>
               </div>
-              <div class="cal-days" id="day-cal-days"></div>
-            </div>
             </div>
           </div>
         </header>
+
         <div class="day-only">
         <div class="stats-cards">
           <div class="stat-card">
@@ -184,28 +181,38 @@
           <div class="header-actions">
             <button id="btn-ai-snippets" class="btn-primary hidden ai-feature" title="AI 汇总选中的碎片"><span data-icon="sparkles" data-size="16"></span> AI 汇总</button>
             <button id="btn-export-snippets" class="btn-primary"><span data-icon="download" data-size="16"></span> 导出 CSV</button>
+            <button id="btn-export-snippets-md" class="btn-primary" title="导出为 Markdown 格式"><span data-icon="download" data-size="16"></span> 导出 Markdown</button>
           </div>
         </header>
-        <div class="snippet-info-bar">
-          <div class="snippet-info-item">
-            <span class="info-icon"><span data-icon="copy" data-size="16"></span></span>
-            <div>
-              <strong>如何获取</strong>
-              <span>浏览网页时选中任意文字，按 Ctrl+C 复制即可自动收录（需在设置中开启「灵感捕手」）</span>
-            </div>
+        <div class="chart-card graph-guide-card" id="snippet-info-bar">
+          <div class="graph-guide-header" id="btn-toggle-info-bar">
+            <span class="graph-guide-icon" data-icon="lightbulb" data-size="16"></span>
+            <span class="graph-guide-title">灵感碎片导读</span>
+            <span class="graph-guide-hint">这是什么？如何使用？有什么用？</span>
+            <span class="graph-guide-arrow" id="snippet-info-arrow" data-icon="chevronDown" data-size="12"></span>
           </div>
-          <div class="snippet-info-item">
-            <span class="info-icon"><span data-icon="info" data-size="16"></span></span>
-            <div>
-              <strong>存储原则</strong>
-              <span>所有碎片仅保存在浏览器本地 IndexedDB，不上传任何服务器，随用随走</span>
+          <div class="graph-guide-body" id="snippet-info-body">
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#60a5fa"></span>灵感碎片是什么？</h4>
+              <p>当你在浏览网页时选中文字并复制，Trace 会<strong>自动收录</strong>这段文字作为「灵感碎片」。它帮你捕捉阅读中闪现的想法、有用的摘录、值得回味的句子，构建你的个人知识碎片库。</p>
             </div>
-          </div>
-          <div class="snippet-info-item">
-            <span class="info-icon">✂️</span>
-            <div>
-              <strong>自动截取</strong>
-              <span>单条碎片最多保存 200 字符，超出部分自动截断并追加省略号</span>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#34d399"></span>如何使用？</h4>
+              <ul>
+                <li>在设置中开启「<strong>灵感捕手</strong>」功能</li>
+                <li>浏览任意网页时，<strong>选中文字 + Ctrl+C 复制</strong>即可自动收录</li>
+                <li>单条碎片最多保存 <strong>200 字符</strong>，超出部分自动截断</li>
+                <li>所有碎片仅存储在<strong>本地 IndexedDB</strong>，不上传任何服务器</li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#fbbf24"></span>它能帮我做什么？</h4>
+              <ul>
+                <li><strong>知识积累</strong>：碎片化收集有价值的摘录，聚沙成塔</li>
+                <li><strong>快速检索</strong>：按关键词、日期、来源域名搜索碎片</li>
+                <li><strong>AI 汇总</strong>：选中多条碎片，一键让 AI 提炼核心观点与关联</li>
+                <li><strong>导出归档</strong>：支持 CSV / Markdown 格式导出，适配 Obsidian、Notion 等工具</li>
+              </ul>
             </div>
           </div>
         </div>
@@ -214,6 +221,11 @@
             <input type="checkbox" id="snippet-select-all"> 全选
           </label>
           <span id="snippet-selected-count" class="snippet-selected-count hidden">已选 0 条</span>
+          <div id="snippet-batch-actions" class="snippet-batch-actions hidden">
+            <button id="btn-snippet-batch-delete" class="btn-text btn-danger-text">批量删除</button>
+            <button id="btn-snippet-batch-copy" class="btn-text">批量复制</button>
+            <button id="btn-snippet-batch-export" class="btn-text">导出选中</button>
+          </div>
         </div>
         <div class="snippet-filters">
           <div class="search-box relative" style="flex:1">
@@ -244,245 +256,91 @@
       </section>
 
       <!-- 分类管理 -->
-      <!-- 站点视图（域名排行 + 分类管理） -->
+      <!-- 域名管理视图 -->
       <section id="view-sites" class="view-section">
         <header class="view-header">
-          <h2>站点</h2>
+          <h2>域名管理</h2>
           <div class="header-actions">
-            <button id="btn-ai-categorize" class="btn-primary ai-feature"><span data-icon="bot" data-size="16"></span> AI分类</button>
-            <button id="btn-add-category" class="btn-primary"><span data-icon="plus" data-size="16"></span> 新建分类</button>
+            <button id="btn-ai-categorize" class="btn-primary">
+              <span data-icon="bot" data-size="16"></span> AI分类
+            </button>
+            <div class="sites-date-display" id="sites-date-display">今日</div>
           </div>
         </header>
+
+        <!-- 域名管理导读 -->
+        <div class="chart-card graph-guide-card" id="sites-guide-card">
+          <div class="graph-guide-header" id="sites-guide-toggle">
+            <span class="graph-guide-icon" data-icon="book" data-size="16"></span>
+            <span class="graph-guide-title">域名管理导读</span>
+            <span class="graph-guide-hint">这是什么？如何分类？有什么用？</span>
+            <span class="graph-guide-arrow" id="sites-guide-arrow" data-icon="chevronDown" data-size="12"></span>
+          </div>
+          <div class="graph-guide-body" id="sites-guide-body">
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#60a5fa"></span>域名管理是什么？</h4>
+              <p>Trace 会<strong>自动记录</strong>你每天访问的所有网站域名及停留时长。域名管理页面将这些域名按访问时长排列，让你一目了然地看到时间都花在了哪些网站上。</p>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#34d399"></span>如何给域名分类？</h4>
+              <ul>
+                <li><strong>单个分类</strong>：点击域名右侧的分类标签（如「⚠ 待分类」），在弹出菜单中选择目标分类即可</li>
+                <li><strong>批量分类</strong>：勾选多个域名左侧的复选框，顶部会出现批量操作栏，点击「移至分类」一键分配</li>
+                <li><strong>AI 智能分类</strong>：点击右上角「AI分类」按钮，AI 会根据域名用途自动归类到现有分类中，你可预览后再应用</li>
+                <li><strong>自动匹配规则</strong>：在分类编辑弹窗中添加匹配域名（如 <code>github.com</code>），之后新访问的域名会自动归入该分类</li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#a78bfa"></span>左栏分类列表怎么用？</h4>
+              <ul>
+                <li>点击某个分类名，右侧域名列表会<strong>只显示该分类下的域名</strong></li>
+                <li>点击「⚠ 待分类」可快速筛选出所有<strong>尚未归类</strong>的域名</li>
+                <li>鼠标悬停在分类名上，右侧出现<strong>编辑按钮</strong>，点击可编辑分类名称、颜色和匹配规则</li>
+                <li>点击左下角「+ 新建分类」可创建新的分类</li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#fbbf24"></span>分类有什么用？</h4>
+              <ul>
+                <li><strong>概览页统计</strong>：首页的时间分布饼图会按分类聚合，直观展示各领域时间占比</li>
+                <li><strong>知识图谱着色</strong>：图谱页的节点颜色对应分类，帮你发现知识聚类</li>
+                <li><strong>专注度分析</strong>：分类后的数据让你清楚知道工作和娱乐的时间比例</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
         <div class="sites-layout">
-          <!-- 左侧：仅分类筛选 -->
-          <aside class="category-sidebar">
+          <!-- 左栏：分类筛选 + 新建分类 -->
+          <aside class="sites-sidebar">
             <h4 class="sidebar-section-title">分类筛选</h4>
             <div class="category-filter-list" id="category-filter-list">
               <!-- 动态生成 -->
             </div>
+            <button id="btn-add-category" class="btn-add-category">
+              <span data-icon="plus" data-size="14"></span> 新建分类
+            </button>
           </aside>
-          <!-- 右侧：Tab 切换 -->
+          <!-- 右栏：域名列表 -->
           <div class="sites-main">
-            <!-- Tab 导航 -->
-            <div class="sites-tabs">
-              <button class="sites-tab active" data-tab="categorization">域名分类</button>
-              <button class="sites-tab" data-tab="management">分类管理</button>
-            </div>
-            <!-- Tab 内容：域名分类 -->
-            <div class="sites-tab-content active" data-tab-content="categorization">
-              <div class="domain-cat-toolbar">
-                <div class="domain-cat-search">
-                  <span data-icon="search" data-size="14"></span>
-                  <input type="text" id="domain-cat-search-input" placeholder="搜索域名…" />
-                </div>
-                <div class="domain-cat-batch" id="domain-cat-batch-bar">
-                  <label class="domain-cat-select-all">
-                    <input type="checkbox" id="domain-cat-select-all" />
-                    <span>全选</span>
-                  </label>
-                  <span class="domain-cat-selected-count" id="domain-cat-selected-count">未选</span>
-                  <select id="domain-cat-batch-select" class="domain-cat-batch-select" disabled>
-                    <option value="">批量分配分类…</option>
-                  </select>
-                </div>
-              </div>
-              <div id="domain-cat-list" class="domain-cat-list">
-                <!-- 动态生成 -->
+            <!-- 工具栏 -->
+            <div class="sites-toolbar">
+              <div class="domain-cat-search">
+                <span data-icon="search" data-size="14"></span>
+                <input type="text" id="domain-cat-search-input" placeholder="搜索域名…" />
               </div>
             </div>
-            <!-- Tab 内容：分类管理 -->
-            <div class="sites-tab-content" data-tab-content="management">
-              <div class="cat-mgmt-hint">支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code>）。拖动卡片调整优先级。</div>
-              <div id="category-list" class="category-list-full">
-                <div class="empty-tip">加载中...</div>
-              </div>
+            <!-- 批量操作工具栏 -->
+            <div id="batch-toolbar" class="batch-toolbar hidden">
+              <span id="batch-count" class="batch-count">已选 0 个</span>
+              <button id="batch-assign" class="batch-assign-btn" disabled>移至分类 <span class="caret">▾</span></button>
+              <button id="batch-cancel" class="btn-text">取消选择</button>
+            </div>
+            <!-- 域名列表 -->
+            <div id="domain-cat-list" class="domain-list">
+              <!-- 动态生成 -->
             </div>
           </div>
-        </div>
-      </section>
-
-      <!-- AI 助手视图 -->
-      <section id="view-ai" class="view-section ai-feature">
-        <header class="view-header">
-          <h2>AI 助手</h2>
-          <span class="ai-status-badge" id="ai-status-badge">未配置</span>
-        </header>
-
-        <!-- AI 能力概览 -->
-        <div class="ai-capabilities-grid">
-          <div class="ai-cap-card" data-cap="daily">
-            <div class="ai-cap-icon"><span data-icon="calendar" data-size="16"></span></div>
-            <div class="ai-cap-title">AI 日报</div>
-            <div class="ai-cap-desc">在日视图一键生成个性化浏览总结，回顾当天的知识探索旅程</div>
-            <div class="ai-cap-tag">日视图可用</div>
-          </div>
-          <div class="ai-cap-card" data-cap="weekly">
-            <div class="ai-cap-icon"><span data-icon="chart" data-size="16"></span></div>
-            <div class="ai-cap-title">AI 周报</div>
-            <div class="ai-cap-desc">周趋势深度分析，发现你的浏览模式与知识关注焦点变化</div>
-            <div class="ai-cap-tag">周视图可用</div>
-          </div>
-          <div class="ai-cap-card" data-cap="snippets">
-            <div class="ai-cap-icon"><span data-icon="lightbulb" data-size="16"></span></div>
-            <div class="ai-cap-title">灵感 AI 汇总</div>
-            <div class="ai-cap-desc">多选灵感碎片，AI 自动提炼核心观点、关联关系与可执行洞察</div>
-            <div class="ai-cap-tag">灵感碎片可用</div>
-          </div>
-          <div class="ai-cap-card" data-cap="categorize">
-            <div class="ai-cap-icon"><span data-icon="tag" data-size="16"></span></div>
-            <div class="ai-cap-title">AI 智能分类</div>
-            <div class="ai-cap-desc">自动分析未分类域名的内容类型，智能归入合适的分类，省时省力</div>
-            <div class="ai-cap-tag">分类管理可用</div>
-          </div>
-          <div class="ai-cap-card" data-cap="insight">
-            <div class="ai-cap-icon"><span data-icon="network" data-size="16"></span></div>
-            <div class="ai-cap-title">AI 图谱洞察</div>
-            <div class="ai-cap-desc">基于知识图谱的浏览路径，AI 深度分析你的知识结构与探索模式</div>
-            <div class="ai-cap-tag">知识图谱可用</div>
-          </div>
-        </div>
-
-        <!-- AI 功能特性 -->
-        <div class="ai-config-card">
-          <h3>AI 能力特性</h3>
-          <div class="ai-feature-grid">
-            <div class="ai-feature-item">
-              <div class="ai-feature-icon"><span data-icon="bot" data-size="16"></span></div>
-              <div class="ai-feature-info">
-                <div class="ai-feature-title">智能总结</div>
-                <div class="ai-feature-desc">大模型自动理解浏览数据上下文，生成有洞察力、有温度的总结文字，而非简单数据罗列</div>
-              </div>
-            </div>
-            <div class="ai-feature-item">
-              <div class="ai-feature-icon"><span data-icon="search" data-size="16"></span></div>
-              <div class="ai-feature-info">
-                <div class="ai-feature-title">内容洞察</div>
-                <div class="ai-feature-desc">分析页面关键词、分类分布与浏览路径，发现你潜藏的知识兴趣与信息消费习惯</div>
-              </div>
-            </div>
-            <div class="ai-feature-item">
-              <div class="ai-feature-icon"><span data-icon="edit" data-size="16"></span></div>
-              <div class="ai-feature-info">
-                <div class="ai-feature-title">灵感提炼</div>
-                <div class="ai-feature-desc">从碎片化的复制记录中提炼主题脉络，自动识别关联概念，构建知识网络</div>
-              </div>
-            </div>
-            <div class="ai-feature-item">
-              <div class="ai-feature-icon"><span data-icon="info" data-size="16"></span></div>
-              <div class="ai-feature-info">
-                <div class="ai-feature-title">隐私优先</div>
-                <div class="ai-feature-desc">API Key 仅保存在本地 IndexedDB，AI 请求直接从浏览器发出，不经过任何中间服务器</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 使用指引 -->
-        <div class="ai-config-card">
-          <h3>快速使用指引</h3>
-          <div class="ai-guide-steps">
-            <div class="ai-guide-step">
-              <div class="ai-step-num">1</div>
-              <div class="ai-step-content">
-                <div class="ai-step-title">选择服务提供商</div>
-                <div class="ai-step-desc">支持阿里云百炼、OpenAI、智谱AI、百度千帆、硅基流动等在线服务，也支持 Ollama / LM Studio 等本地模型</div>
-              </div>
-            </div>
-            <div class="ai-guide-step">
-              <div class="ai-step-num">2</div>
-              <div class="ai-step-content">
-                <div class="ai-step-title">配置密钥并选择模型</div>
-                <div class="ai-step-desc">填写对应平台的 API Key（本地模型通常无需填写），选择模型后点击「测试连接」确认可用</div>
-              </div>
-            </div>
-            <div class="ai-guide-step">
-              <div class="ai-step-num">3</div>
-              <div class="ai-step-content">
-                <div class="ai-step-title">在各模块使用 AI</div>
-                <div class="ai-step-desc">前往日视图、周视图、灵感碎片、知识图谱等页面，点击 AI 按钮即可体验</div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- 配置区域 -->
-        <div class="ai-config-card">
-          <h3>大模型连接配置</h3>
-          <p class="ai-config-hint">所有数据仅在本地处理，API 调用直接由浏览器发起，不经过任何中间服务器。你的 API Key 仅保存在本地 IndexedDB 中。</p>
-          <div class="ai-config-form">
-            <div class="ai-config-field">
-              <label>服务提供商</label>
-              <select id="ai-config-provider" class="ai-provider-select">
-                <option value="dashscope">阿里云百炼</option>
-                <option value="openai">OpenAI</option>
-                <option value="zhipu">智谱 AI</option>
-                <option value="baidu">百度千帆</option>
-                <option value="siliconflow">硅基流动</option>
-                <option value="ollama">Ollama 本地模型</option>
-                <option value="custom">自定义接口</option>
-              </select>
-              <p class="ai-config-field-hint">支持各大厂商在线模型及本地部署模型（如 Ollama、LM Studio）</p>
-            </div>
-            <div class="ai-config-field">
-              <label>API Key</label>
-              <input type="password" id="ai-config-key" placeholder="sk-...">
-              <p class="ai-config-field-hint">本地模型（如 Ollama）通常无需填写 API Key，可留空</p>
-            </div>
-            <div class="ai-config-field">
-              <label>模型</label>
-              <div class="custom-select" id="ai-config-model-wrapper">
-                <div class="custom-select-trigger" id="ai-config-model-trigger">
-                  <span id="ai-config-model-text">请先配置 API Key 并获取模型列表</span>
-                  <svg class="custom-select-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                </div>
-                <div class="custom-select-dropdown" id="ai-config-model-dropdown" style="display:none;"></div>
-              </div>
-              <select id="ai-config-model" style="display:none;">
-                <option value="">请先配置 API Key 并获取模型列表</option>
-              </select>
-            </div>
-            <div class="ai-config-field">
-              <label>Base URL（接口地址）</label>
-              <input type="text" id="ai-config-baseurl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
-              <p class="ai-config-field-hint">选择提供商后会自动填充，也可手动修改以适配代理或私有部署</p>
-            </div>
-            <div class="ai-config-actions">
-              <button id="btn-ai-save" class="btn-primary">保存配置</button>
-              <button id="btn-ai-test" class="btn-secondary">测试连接</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- 支持的服务商说明 -->
-        <div class="ai-config-card">
-          <h3>支持的模型服务</h3>
-          <div class="ai-provider-grid">
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">阿里云百炼</div>
-              <div class="ai-provider-desc">qwen-turbo / qwen-plus / qwen-max</div>
-            </div>
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">OpenAI</div>
-              <div class="ai-provider-desc">gpt-4o / gpt-4o-mini / gpt-3.5-turbo</div>
-            </div>
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">智谱 AI</div>
-              <div class="ai-provider-desc">glm-4 / glm-4-flash / glm-4v</div>
-            </div>
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">百度千帆</div>
-              <div class="ai-provider-desc">ernie-4.0-turbo / ernie-speed</div>
-            </div>
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">硅基流动</div>
-              <div class="ai-provider-desc">DeepSeek-V3 / DeepSeek-R1 / Qwen2.5</div>
-            </div>
-            <div class="ai-provider-item">
-              <div class="ai-provider-name">Ollama 本地</div>
-              <div class="ai-provider-desc">llama3 / qwen2 / mistral / phi3 等</div>
-            </div>
-          </div>
-          <p class="ai-config-hint mt-3 mb-0">只要提供 OpenAI 兼容接口的服务均可使用，包括但不限于 LM Studio、One API、FastGPT 等。</p>
         </div>
       </section>
 
@@ -492,7 +350,6 @@
           <h2>知识图谱</h2>
           <div class="header-actions">
             <button id="btn-ai-insight" class="btn-primary ai-feature" title="AI 深度分析图谱与浏览路径"><span data-icon="sparkles" data-size="16"></span> AI 洞察</button>
-            <button id="btn-graph-focus" class="btn-secondary" title="聚焦最大节点"><span data-icon="focus" data-size="16"></span> 聚焦</button>
             <div class="date-selector relative">
               <div class="custom-date-trigger" id="graph-date-trigger">
                 <span class="date-text" id="graph-date-text">最近7天</span>
@@ -696,15 +553,59 @@
             <div class="settings-card-header">
               <span class="settings-card-icon" data-icon="bot" data-size="18"></span>
               <h3 class="card-title">AI 助手</h3>
+              <span class="ai-status-badge" id="ai-status-badge">未配置</span>
             </div>
             <div class="setting-row">
               <div class="setting-row-label">
                 <span class="setting-row-name">启用 AI 功能</span>
-                <span class="setting-row-desc">日报、周报、智能洞察等</span>
+                <span class="setting-row-desc">日报、周报、智能洞察、对话等</span>
               </div>
               <input type="checkbox" id="setting-ai-enabled" class="toggle" role="switch" aria-label="AI 功能">
             </div>
-            <p class="setting-hint">配置 AI 后，可在各视图使用 AI 日报、周报、洞察等功能。<a href="#" id="btn-goto-ai" class="link ai-feature">前往 AI 配置 →</a></p>
+            <!-- 大模型连接配置 -->
+            <div class="ai-config-form ai-feature" style="margin-top:12px">
+              <div class="ai-config-field">
+                <label>服务提供商</label>
+                <select id="ai-config-provider" class="ai-provider-select">
+                  <option value="dashscope">阿里云百炼</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="zhipu">智谱 AI</option>
+                  <option value="baidu">百度千帆</option>
+                  <option value="siliconflow">硅基流动</option>
+                  <option value="ollama">Ollama 本地模型</option>
+                  <option value="custom">自定义接口</option>
+                </select>
+                <p class="ai-config-field-hint">支持各大厂商在线模型及本地部署模型（如 Ollama、LM Studio）</p>
+              </div>
+              <div class="ai-config-field">
+                <label>API Key</label>
+                <input type="password" id="ai-config-key" placeholder="sk-...">
+                <p class="ai-config-field-hint">本地模型（如 Ollama）通常无需填写 API Key，可留空</p>
+              </div>
+              <div class="ai-config-field">
+                <label>模型</label>
+                <div class="custom-select" id="ai-config-model-wrapper">
+                  <div class="custom-select-trigger" id="ai-config-model-trigger">
+                    <span id="ai-config-model-text">请先配置 API Key 并获取模型列表</span>
+                    <svg class="custom-select-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                  </div>
+                  <div class="custom-select-dropdown" id="ai-config-model-dropdown" style="display:none;"></div>
+                </div>
+                <select id="ai-config-model" style="display:none;">
+                  <option value="">请先配置 API Key 并获取模型列表</option>
+                </select>
+              </div>
+              <div class="ai-config-field">
+                <label>Base URL（接口地址）</label>
+                <input type="text" id="ai-config-baseurl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1">
+                <p class="ai-config-field-hint">选择提供商后会自动填充，也可手动修改以适配代理或私有部署</p>
+              </div>
+              <div class="ai-config-actions">
+                <button id="btn-ai-save" class="btn-primary">保存配置</button>
+                <button id="btn-ai-test" class="btn-secondary">测试连接</button>
+              </div>
+            </div>
+            <p class="setting-hint">API Key 仅保存在本地 IndexedDB，请求直接从浏览器发出，不经过任何中间服务器。</p>
           </div>
 
           <!-- 数据 -->
@@ -753,6 +654,8 @@
       <div id="ai-result-content" class="ai-result-content"></div>
       <div class="ai-modal-footer">
         <button id="ai-result-copy" class="btn-secondary"><span data-icon="copy" data-size="16"></span> 复制全文</button>
+        <button id="ai-result-copy-md" class="btn-secondary hidden"><span data-icon="copy" data-size="16"></span> 复制 Markdown</button>
+        <button id="ai-result-regenerate" class="btn-secondary hidden"><span data-icon="refresh" data-size="16"></span> 重新生成</button>
         <button id="ai-result-cancel" class="btn-secondary hidden"><span data-icon="x" data-size="16"></span> 取消生成</button>
         <span id="ai-result-status" class="ai-status"></span>
       </div>
@@ -773,43 +676,43 @@
           <div class="stat-card">
             <span id="domain-modal-total" class="stat-value">0h 0m</span>
             <span class="stat-label">累计时长</span>
-            <span class="stat-desc">今日浏览累加</span>
+            <span class="stat-desc">近30日累加</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-visits" class="stat-value">0</span>
             <span class="stat-label">访问次数</span>
-            <span class="stat-desc">独立会话计数</span>
+            <span class="stat-desc">近30日会话</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-avg" class="stat-value">0m</span>
             <span class="stat-label">平均停留</span>
-            <span class="stat-desc">时长÷次数</span>
+            <span class="stat-desc">近30日平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-depth" class="stat-value">-</span>
             <span class="stat-label">阅读深度</span>
-            <span class="stat-desc">滚动深度均值</span>
+            <span class="stat-desc">近30日均值</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-purity" class="stat-value">-</span>
             <span class="stat-label">注意力纯度</span>
-            <span class="stat-desc">可见时长占比</span>
+            <span class="stat-desc">近30日均值</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-deep" class="stat-value">0</span>
             <span class="stat-label">深度阅读</span>
-            <span class="stat-desc">深度≥80%次数</span>
+            <span class="stat-desc">近30日深度次数</span>
           </div>
         </div>
         <div class="chart-card mb-3">
-          <h4 class="sub-card-title">今日24小时活跃趋势</h4>
+          <h4 class="sub-card-title" id="domain-modal-chart-title">访问趋势</h4>
           <div class="chart-wrap chart-wrap-sm">
             <canvas id="domain-modal-chart"></canvas>
           </div>
         </div>
-        <div class="chart-card">
+        <div class="chart-card" id="domain-modal-timeline-wrap">
           <h4 class="sub-card-title">浏览时间线</h4>
-          <div id="domain-modal-timeline" class="timeline-list timeline-list-scroll">
+          <div id="domain-modal-timeline" class="timeline-list" style="max-height:280px;overflow-y:auto;padding-right:4px">
             <!-- 动态生成 -->
           </div>
         </div>
