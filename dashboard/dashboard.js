@@ -23,8 +23,11 @@
   const ALL_CATEGORIES = Object.keys(CATEGORY_TOKEN_MAP);
   let allCategoryNames = [...ALL_CATEGORIES]; // 动态维护所有分类名称（默认 + 自定义）
 
-  // 系统不可删除分类
-  const SYSTEM_CATEGORIES = ['工作', '其他'];
+  // 系统默认分类（仅这 4 个会在界面标识为「系统默认」）
+  const SYSTEM_CATEGORIES = ['工作', '学习', '娱乐', '新闻'];
+  // 不可改名/删除的固定分类 = 系统默认 + 兜底「其他」
+  // 「其他」是全站兜底分类（background classify 的回退值），删除/改名会破坏归类回退逻辑，故一并锁定
+  const FIXED_CATEGORIES = [...SYSTEM_CATEGORIES, '其他'];
 
   // 动态生成分类颜色（自定义颜色优先，其次预设 Token，最后名称哈希）
   function getCategoryColor(category) {
@@ -263,16 +266,14 @@
 
   /** 根据 currentTab 加载日或周数据并切换 day-only / week-only 可见性 */
   async function loadOverviewByTab() {
-    // 确保分类规则已加载，避免概览页颜色不正确
-    if (!currentCategoryRules || Object.keys(currentCategoryRules.categories || {}).length === 0) {
-      try {
-        const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
-        currentCategoryRules = rules || { categories: {} };
-        const customCats = Object.keys(currentCategoryRules.categories || {});
-        allCategoryNames = [...new Set([...Object.keys(CATEGORY_TOKEN_MAP), ...customCats])];
-      } catch (err) {
-        console.error('[Trace Dashboard] 加载分类规则失败:', err);
-      }
+    // 每次进入概览都重新拉取分类规则，确保与域名管理的最新改派/改名同步
+    try {
+      const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
+      currentCategoryRules = rules || { categories: {} };
+      const customCats = Object.keys(currentCategoryRules.categories || {});
+      allCategoryNames = [...new Set([...Object.keys(CATEGORY_TOKEN_MAP), ...customCats])];
+    } catch (err) {
+      console.error('[Trace Dashboard] 加载分类规则失败:', err);
     }
 
     const dayOnly = document.querySelector('#view-overview .day-only');
@@ -1165,9 +1166,9 @@
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const color = getCategoryColor(s.category || '其他');
       const isSelected = selectedSnippetIds.has(s.id);
-      const faviconHtml = s.domain
-        ? `<img class="snippet-favicon" src="https://www.google.com/s2/favicons?domain=${s.domain}&sz=32" alt="" width="16" height="16" onerror="this.style.display='none'">`
-        : '';
+      // favicon 用首字母色块，避免向第三方（如 Google S2）泄露访问域名
+      const letter = (s.domain ? s.domain[0] : '?').toUpperCase();
+      const faviconHtml = `<span class="snippet-favicon" style="background:${color}22;color:${color};display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:600;border-radius:4px">${escapeHtml(letter)}</span>`;
       const checkboxHtml = aiEnabled
         ? `<input type="checkbox" class="snippet-checkbox" data-id="${s.id}" ${isSelected ? 'checked' : ''}>`
         : '';
@@ -1188,7 +1189,6 @@
             ${(s.keywords || []).length ? `<div class="snippet-keywords">${s.keywords.map(k => `<span>${escapeHtml(k)}</span>`).join('')}</div>` : ''}
           </div>
           <div class="snippet-actions">
-            <button class="btn-edit-snippet">${window.TraceIcons ? TraceIcons.iconHTML('edit', 14) : ''} 编辑</button>
             <button class="btn-copy">${window.TraceIcons ? TraceIcons.iconHTML('copy', 14) : ''} 复制</button>
             <button class="btn-open">${window.TraceIcons ? TraceIcons.iconHTML('externalLink', 14) : ''} 打开原页面</button>
             <button class="btn-delete">${window.TraceIcons ? TraceIcons.iconHTML('trash', 14) : ''} 删除</button>
@@ -1207,70 +1207,19 @@
 
     if (btn.classList.contains('btn-copy')) {
       const text = (card.querySelector('.snippet-text').textContent || '').replace(/^💬\s*/, '');
-      navigator.clipboard.writeText(text).catch(() => {});
+      navigator.clipboard.writeText(text)
+        .then(() => showToast('已复制成功'))
+        .catch(() => showToast('复制失败', 'error'));
     } else if (btn.classList.contains('btn-open')) {
       const url = card.dataset.url;
       if (url) window.open(url, '_blank');
     } else if (btn.classList.contains('btn-delete')) {
-      if (!confirm('确定要删除这条灵感碎片吗？')) return;
+      const confirmed = await showConfirmDialog('删除灵感碎片', '确定要删除这条灵感碎片吗？');
+      if (!confirmed) return;
       await chrome.runtime.sendMessage({ type: 'deleteSnippet', id });
       loadSnippetsView();
-    } else if (btn.classList.contains('btn-edit-snippet')) {
-      enterSnippetEditMode(card, id);
-    } else if (btn.classList.contains('btn-save-edit')) {
-      await saveSnippetEdit(card, id);
-    } else if (btn.classList.contains('btn-cancel-edit')) {
-      cancelSnippetEdit(card);
     }
   });
-
-  // ==================== 碎片内联编辑 ====================
-  let snippetEditBackup = null;
-
-  function enterSnippetEditMode(card, id) {
-    const textEl = card.querySelector('.snippet-text');
-    const originalText = textEl.textContent.replace(/^💬\s*/, '');
-    snippetEditBackup = { id, text: originalText };
-
-    const textarea = document.createElement('textarea');
-    textarea.className = 'snippet-edit-textarea';
-    textarea.value = originalText;
-    textarea.rows = Math.min(8, Math.max(2, Math.ceil(originalText.length / 45)));
-    textEl.replaceWith(textarea);
-    textarea.focus();
-
-    // 替换操作按钮
-    const actions = card.querySelector('.snippet-actions');
-    const editIcon = window.TraceIcons ? TraceIcons.iconHTML('save', 14) : '';
-    const cancelIcon = window.TraceIcons ? TraceIcons.iconHTML('x', 14) : '';
-    actions.innerHTML = `
-      <button class="btn-save-edit btn-primary">${editIcon} 保存</button>
-      <button class="btn-cancel-edit btn-secondary">${cancelIcon} 取消</button>
-    `;
-  }
-
-  async function saveSnippetEdit(card, id) {
-    const textarea = card.querySelector('.snippet-edit-textarea');
-    if (!textarea) return;
-    const newText = textarea.value.trim();
-    if (!newText) {
-      showToast('内容不能为空', 'error');
-      return;
-    }
-    await chrome.runtime.sendMessage({
-      type: 'updateSnippet',
-      id,
-      updates: { text: newText }
-    });
-    snippetEditBackup = null;
-    showToast('已保存');
-    loadSnippetsView();
-  }
-
-  function cancelSnippetEdit(card) {
-    snippetEditBackup = null;
-    loadSnippetsView();
-  }
 
   document.getElementById('snippet-keyword-input').addEventListener('input', (e) => {
     currentSnippetKeyword = e.target.value.trim();
@@ -1743,6 +1692,7 @@
   let currentSitesDate = formatDate(new Date());
   let filterUncategorizedOnly = false;
   let categoryPickerEl = null;
+  let draggedCatName = null; // 拖拽排序中的源分类名
 
   // 预设色板
   // 协调色系色板（统一饱和度与明度，色相均匀分布）
@@ -1808,9 +1758,12 @@
       const color = getCategoryColor(name);
       const isActive = currentSitesFilterCat === name && !filterUncategorizedOnly;
       const iconEdit = window.TraceIcons ? TraceIcons.iconHTML('edit', 12) : '✏';
-      return `<div class="cat-filter-item ${isActive ? 'active' : ''}" data-cat="${escapeAttr(name)}">
+      const iconGrip = window.TraceIcons ? TraceIcons.iconHTML('gripVertical', 12) : '⠿';
+      const sysBadge = SYSTEM_CATEGORIES.includes(name) ? '<span class="cat-badge cat-badge-system">默认</span>' : '';
+      return `<div class="cat-filter-item ${isActive ? 'active' : ''}" data-cat="${escapeAttr(name)}" draggable="true" title="拖拽排序，点击筛选">
+        <span class="drag-handle" title="拖拽排序">${iconGrip}</span>
         <span class="cat-color-dot" style="background:${color}"></span>
-        <span class="cat-filter-label">${escapeHtml(name)}</span>
+        <span class="cat-filter-label">${escapeHtml(name)}${sysBadge}</span>
         <span class="cat-filter-meta">${count} · ${formatDuration(dur)}</span>
         <button class="cat-filter-edit" data-cat-name="${escapeAttr(name)}" title="编辑">${iconEdit}</button>
       </div>`;
@@ -1854,6 +1807,71 @@
         showCategoryModal(btn.dataset.catName);
       });
     });
+
+    // 拖拽排序（仅对可拖拽的真实分类项）
+    container.querySelectorAll('.cat-filter-item[draggable="true"]').forEach(item => {
+      item.addEventListener('dragstart', (e) => {
+        draggedCatName = item.dataset.cat;
+        item.classList.add('dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', draggedCatName); } catch (_) {}
+        }
+      });
+      item.addEventListener('dragend', () => {
+        draggedCatName = null;
+        item.classList.remove('dragging');
+        container.querySelectorAll('.cat-filter-item').forEach(i =>
+          i.classList.remove('drag-over-before', 'drag-over-after'));
+      });
+      item.addEventListener('dragover', (e) => {
+        if (!draggedCatName || draggedCatName === item.dataset.cat) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        const rect = item.getBoundingClientRect();
+        const after = (e.clientY - rect.top) > rect.height / 2;
+        container.querySelectorAll('.cat-filter-item').forEach(i =>
+          i.classList.remove('drag-over-before', 'drag-over-after'));
+        item.classList.add(after ? 'drag-over-after' : 'drag-over-before');
+      });
+      item.addEventListener('dragleave', () => {
+        item.classList.remove('drag-over-before', 'drag-over-after');
+      });
+      item.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        if (!draggedCatName || draggedCatName === item.dataset.cat) return;
+        const rect = item.getBoundingClientRect();
+        const after = (e.clientY - rect.top) > rect.height / 2;
+        const src = draggedCatName;
+        container.querySelectorAll('.cat-filter-item').forEach(i =>
+          i.classList.remove('drag-over-before', 'drag-over-after'));
+        await reorderCategory(src, item.dataset.cat, after);
+      });
+    });
+  }
+
+  /** 拖拽落点：将 srcName 移到 targetName 前/后，持久化并刷新 */
+  async function reorderCategory(srcName, targetName, after) {
+    const categories = currentCategoryRules.categories || {};
+    const entries = Object.entries(categories);
+    const srcIdx = entries.findIndex(([n]) => n === srcName);
+    if (srcIdx < 0) return;
+    const [moved] = entries.splice(srcIdx, 1);
+    let targetIdx = entries.findIndex(([n]) => n === targetName);
+    if (targetIdx < 0) targetIdx = entries.length - 1;
+    if (after) targetIdx += 1;
+    entries.splice(Math.max(0, Math.min(targetIdx, entries.length)), 0, moved);
+    const newCategories = {};
+    entries.forEach(([n, rule]) => { newCategories[n] = rule; });
+    currentCategoryRules.categories = newCategories;
+    const { success } = await chrome.runtime.sendMessage({
+      type: 'setCategoryRules',
+      rules: currentCategoryRules
+    });
+    if (success) {
+      await loadSitesView();
+      refreshCurrentView();
+    }
   }
 
   /** 加载域名管理列表（全历史聚合） */
@@ -1914,6 +1932,7 @@
           <input type="checkbox" class="domain-cat-checkbox" data-domain="${escapeAttr(d.domain)}" />
           ${faviconHtml}
           <span class="domain-cat-name" title="${escapeAttr(d.domain)}" data-domain="${escapeAttr(d.domain)}">${escapeHtml(d.domain)}</span>
+          <span class="domain-cat-visits" title="访问次数">${d.visits ?? 0} 次</span>
           <span class="domain-cat-duration">${formatDuration(d.duration)}</span>
           <button class="category-badge ${catClass}" data-domain="${escapeAttr(d.domain)}">
             ${isUncategorized ? '' : `<span class="badge-dot" style="background:${color}"></span>`}
@@ -2179,9 +2198,26 @@
 
   // ==================== 分类管理弹窗 ====================
 
+  // 标记某分类为已删除（墓碑），防止 base 内置分类在重载后被 merge 重新加回
+  function markCategoryDeleted(name) {
+    if (!name) return;
+    if (!Array.isArray(currentCategoryRules.deletedCategories)) {
+      currentCategoryRules.deletedCategories = [];
+    }
+    if (!currentCategoryRules.deletedCategories.includes(name)) {
+      currentCategoryRules.deletedCategories.push(name);
+    }
+  }
+  // 取消墓碑标记（用于新建/改名时恢复同名分类）
+  function unmarkCategoryDeleted(name) {
+    if (!name || !Array.isArray(currentCategoryRules.deletedCategories)) return;
+    currentCategoryRules.deletedCategories = currentCategoryRules.deletedCategories.filter(n => n !== name);
+  }
+
   function showCategoryModal(editName, assignDomain) {
     const isEdit = !!editName;
     const isSystem = editName && SYSTEM_CATEGORIES.includes(editName);
+    const isFixed = editName && FIXED_CATEGORIES.includes(editName);
     const existingRule = isEdit ? (currentCategoryRules.categories[editName] || { domains: [] }) : { domains: [] };
     const existingDomains = existingRule.domains || [];
 
@@ -2203,50 +2239,78 @@
 
     const iconSave = window.TraceIcons ? TraceIcons.iconHTML('save', 14) : '';
     const iconTrash = window.TraceIcons ? TraceIcons.iconHTML('trash', 14) : '🗑';
+    const iconHeader = window.TraceIcons ? TraceIcons.iconHTML(isEdit ? 'tag' : 'plus', 20) : '';
+    const iconTag = window.TraceIcons ? TraceIcons.iconHTML('tag', 13) : '';
+    const iconPalette = window.TraceIcons ? TraceIcons.iconHTML('palette', 13) : '';
+    const iconList = window.TraceIcons ? TraceIcons.iconHTML('menu', 13) : '';
+    const subtitle = isEdit ? '编辑分类名称、颜色与匹配域名' : '配置名称、颜色与匹配域名';
+    // 预览徽章初始颜色：编辑时取当前色，新建时取色板首项
+    const initialPreviewColor = isEdit ? getCategoryColor(editName) : (CATEGORY_COLOR_PALETTE[0] || '#5A89D9');
+    const initialPreviewName = editName || '新分类';
 
     overlay.innerHTML = `
       <div class="modal-box category-modal-box">
-        <div class="timeline-modal-header">
-          <h3>${isEdit ? '编辑分类' : '新建分类'}</h3>
+        <div class="category-modal-header">
+          <span class="category-modal-header-icon">${iconHeader}</span>
+          <div class="category-modal-header-text">
+            <h3>${isEdit ? '编辑分类' : '新建分类'}${isSystem ? '<span class="cat-badge cat-badge-system">系统默认</span>' : ''}</h3>
+            <p class="cat-modal-subtitle">${subtitle}</p>
+          </div>
           <button class="icon-btn" id="cat-modal-close"><span data-icon="x" data-size="18"></span></button>
         </div>
         <div class="category-modal-body">
           <div class="cat-modal-field">
-            <label>分类名称</label>
-            <input type="text" id="cat-modal-name" value="${escapeAttr(editName || '')}" placeholder="分类名称" ${isSystem ? 'disabled' : ''}>
+            <label class="cat-modal-field-label">${iconTag}<span>分类名称</span></label>
+            <input type="text" id="cat-modal-name" value="${escapeAttr(editName || '')}" placeholder="例如：学习、资讯、设计" ${isFixed ? 'disabled' : ''} maxlength="20" autocomplete="off">
+            <div class="cat-modal-error" id="cat-modal-name-error"></div>
+            ${isSystem ? '<div class="cat-modal-hint">系统默认分类，名称不可修改；仍可调整颜色与匹配域名。</div>' : (isFixed ? '<div class="cat-modal-hint">「其他」为兜底分类，名称不可修改，亦不可删除。</div>' : '')}
           </div>
           <div class="cat-modal-field">
-            <label>颜色</label>
+            <div class="cat-modal-label-row">
+              <label class="cat-modal-field-label">${iconPalette}<span>颜色</span></label>
+              <span class="cat-modal-preview" id="cat-modal-preview">
+                <span class="preview-dot" style="background:${initialPreviewColor}"></span>
+                <span class="preview-label">${escapeHtml(initialPreviewName)}</span>
+              </span>
+            </div>
             <div class="color-palette" id="cat-modal-colors">
               ${CATEGORY_COLOR_PALETTE.map((c, i) => {
                 const selected = isEdit ? getCategoryColor(editName) === c : i === 0;
                 const isUsed = !selected && usedColors.has(c.toLowerCase());
-                return `<div class="color-swatch ${selected ? 'selected' : ''} ${isUsed ? 'disabled' : ''}" style="background:${c}" data-color="${c}" ${isUsed ? 'title="该颜色已被其他分类使用"' : ''}></div>`;
+                return `<div class="color-swatch ${selected ? 'selected' : ''} ${isUsed ? 'disabled' : ''}" style="background:${c};color:${c}" data-color="${c}" ${isUsed ? 'title="该颜色已被其他分类使用"' : ''}></div>`;
               }).join('')}
             </div>
           </div>
           <div class="cat-modal-field">
             <div class="cat-modal-label-row">
-              <label>匹配域名</label>
-              <span class="cat-modal-sublabel">可选，每行一个域名，留空则仅手动分配</span>
+              <label class="cat-modal-field-label">${iconList}<span>匹配域名</span></label>
+              <span class="cat-modal-sublabel">可选，每行一个，留空则仅手动分配</span>
             </div>
             <textarea id="cat-modal-domains" class="cat-modal-textarea" rows="5" placeholder="github.com&#10;.github.com&#10;example.com">${escapeHtml(existingDomains.join('\n'))}</textarea>
             <div class="cat-modal-match-desc">
-              <b>精确匹配</b>：输入完整域名，如 <code>github.com</code>，仅匹配该域名本身；
-              <b>后缀匹配</b>：以点号开头，如 <code>.github.com</code>，匹配该域名及其所有子域名
+              <div class="match-example">
+                <span class="match-example-tag">精确匹配</span>
+                <code>github.com</code>
+                <span class="match-example-hint">仅匹配该域名本身</span>
+              </div>
+              <div class="match-example">
+                <span class="match-example-tag">后缀匹配</span>
+                <code>.github.com</code>
+                <span class="match-example-hint">匹配该域名及所有子域名</span>
+              </div>
             </div>
           </div>
-          ${isEdit && !isSystem ? `<div class="cat-modal-field cat-modal-sort">
-            <label>排序</label>
+          ${isEdit && !isFixed ? `<div class="cat-modal-field cat-modal-sort">
+            <label class="cat-modal-field-label">${window.TraceIcons ? TraceIcons.iconHTML('menu', 13) : ''}<span>排序</span></label>
             <div class="sort-buttons">
               <button type="button" class="btn-secondary btn-sort" id="cat-modal-up" ${catIndex <= 0 ? 'disabled' : ''}>↑ 上移</button>
               <button type="button" class="btn-secondary btn-sort" id="cat-modal-down" ${catIndex < 0 || catIndex >= catEntries.length - 1 ? 'disabled' : ''}>↓ 下移</button>
             </div>
-            <span class="cat-modal-sort-hint">调整分类在左侧筛选列表中的显示顺序</span>
+            <span class="cat-modal-sort-hint">调整分类在左侧筛选列表中的显示顺序（也可在左侧列表直接拖拽）</span>
           </div>` : ''}
         </div>
         <div class="ai-modal-footer">
-          ${isEdit && !isSystem ? `<button class="btn-secondary btn-danger" id="cat-modal-delete">${iconTrash} 删除分类</button>` : ''}
+          ${isEdit && !isFixed ? `<button class="btn-secondary btn-danger" id="cat-modal-delete">${iconTrash} 删除分类</button>` : ''}
           <span class="footer-spacer"></span>
           <button class="btn-secondary" id="cat-modal-cancel">取消</button>
           <button class="btn-primary" id="cat-modal-save">${iconSave} ${isEdit ? '保存' : '创建分类'}</button>
@@ -2268,6 +2332,43 @@
 
     let selectedColor = null;
     const colorSwatches = overlay.querySelectorAll('.color-swatch');
+    // 预览徽章实时更新
+    const previewEl = overlay.querySelector('#cat-modal-preview');
+    const previewDot = previewEl?.querySelector('.preview-dot');
+    const previewLabel = previewEl?.querySelector('.preview-label');
+    const nameInput = overlay.querySelector('#cat-modal-name');
+    const nameErrorEl = overlay.querySelector('#cat-modal-name-error');
+    const saveBtn = overlay.querySelector('#cat-modal-save');
+    const updatePreview = () => {
+      if (previewLabel && nameInput) previewLabel.textContent = nameInput.value.trim() || '新分类';
+      if (previewDot && selectedColor) previewDot.style.background = selectedColor;
+    };
+
+    // 名称重复校验：新建时不能与已有分类重名；编辑时不能改名为其他已有分类
+    const isNameDuplicate = (rawName) => {
+      const norm = (rawName || '').trim().toLowerCase();
+      if (!norm) return false;
+      const cats = currentCategoryRules.categories || {};
+      return Object.keys(cats).some(n => n !== editName && n.toLowerCase() === norm);
+    };
+    const validateName = () => {
+      const val = nameInput ? nameInput.value : '';
+      const trimmed = val.trim();
+      let msg = '';
+      if (!trimmed) {
+        msg = isEdit ? '分类名称不能为空' : '请输入分类名称';
+      } else if (isNameDuplicate(trimmed)) {
+        msg = `已存在名为「${trimmed}」的分类，请换个名称`;
+      }
+      if (nameErrorEl) {
+        nameErrorEl.textContent = msg;
+        nameErrorEl.classList.toggle('show', !!msg);
+      }
+      if (nameInput) nameInput.classList.toggle('invalid', !!msg);
+      if (saveBtn) saveBtn.disabled = !!msg;
+      return !msg;
+    };
+
     colorSwatches.forEach(sw => {
       if (sw.classList.contains('selected')) selectedColor = sw.dataset.color;
       sw.addEventListener('click', () => {
@@ -2275,8 +2376,11 @@
         colorSwatches.forEach(s => s.classList.remove('selected'));
         sw.classList.add('selected');
         selectedColor = sw.dataset.color;
+        updatePreview();
       });
     });
+    if (nameInput) nameInput.addEventListener('input', () => { updatePreview(); validateName(); });
+    validateName();
 
     // 域名文本域输入
     const domainsTextarea = overlay.querySelector('#cat-modal-domains');
@@ -2320,6 +2424,7 @@
         );
         if (!confirmed) return;
         delete currentCategoryRules.categories[editName];
+        markCategoryDeleted(editName);
         const { success } = await chrome.runtime.sendMessage({
           type: 'setCategoryRules',
           rules: currentCategoryRules
@@ -2336,15 +2441,18 @@
     }
 
     // 保存
-    const saveBtn = overlay.querySelector('#cat-modal-save');
     saveBtn.addEventListener('click', async () => {
-      const newName = overlay.querySelector('#cat-modal-name').value.trim();
+      const newName = nameInput.value.trim();
       if (!newName) {
         showToast('分类名称不能为空', 'error');
         return;
       }
-      if (isSystem && editName !== newName) {
-        showToast(`「${editName}」为系统分类，不可改名`, 'error');
+      if (isNameDuplicate(newName)) {
+        showToast(`已存在名为「${newName}」的分类`, 'error');
+        return;
+      }
+      if (isFixed && editName !== newName) {
+        showToast(`「${editName}」为系统/兜底分类，不可改名`, 'error');
         return;
       }
       const domains = getDomains();
@@ -2359,8 +2467,12 @@
 
       if (isEdit && editName !== newName) {
         delete currentCategoryRules.categories[editName];
+        // 改名后旧名不再使用：若旧名为 base 内置分类，标记墓碑避免被 merge 重新加回
+        markCategoryDeleted(editName);
       }
       currentCategoryRules.categories[newName] = { domains };
+      // 新名（含改名后的新名 / 新建分类）若曾被删除过，取消墓碑以恢复
+      unmarkCategoryDeleted(newName);
 
       // 如果有自定义颜色，存储到规则中
       if (selectedColor) {
@@ -2392,9 +2504,8 @@
     overlay.querySelector('#cat-modal-cancel').addEventListener('click', close);
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
-    // 聚焦名称输入
-    const nameInput = overlay.querySelector('#cat-modal-name');
-    if (nameInput && !isSystem) nameInput.focus();
+    // 聚焦名称输入（nameInput 已在预览逻辑中声明）
+    if (nameInput && !isFixed) nameInput.focus();
     else if (domainsTextarea) domainsTextarea.focus();
   }
 
@@ -3109,7 +3220,8 @@
   async function batchDeleteSnippets() {
     const ids = [...selectedSnippetIds];
     if (ids.length === 0) return;
-    if (!confirm(`确定删除 ${ids.length} 条碎片？此操作不可撤销。`)) return;
+    const confirmed = await showConfirmDialog('批量删除', `确定删除 ${ids.length} 条碎片？此操作不可撤销。`);
+    if (!confirmed) return;
     for (const id of ids) {
       await chrome.runtime.sendMessage({ type: 'deleteSnippet', id });
     }
@@ -3608,26 +3720,69 @@
     const reader = resp.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
+    let receivedAnyToken = false;
+    let nonDataBuffer = '';
+    let stallTimer = null;
+    let stallTriggered = false;
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed === 'data: [DONE]') continue;
-        if (trimmed.startsWith('data: ')) {
-          try {
-            const json = JSON.parse(trimmed.slice(6));
-            const delta = json.choices?.[0]?.delta?.content;
-            if (delta) yield delta;
-          } catch (e) {
-            // ignore parse errors
+    // 30 秒内未收到任何 token 视为接口异常，主动取消
+    const resetStallTimer = () => {
+      if (stallTimer) clearTimeout(stallTimer);
+      stallTimer = setTimeout(() => {
+        stallTriggered = true;
+        try { reader.cancel('stall-timeout').catch(() => {}); } catch (e) {}
+      }, 30000);
+    };
+    resetStallTimer();
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || trimmed === 'data: [DONE]') continue;
+          if (trimmed.startsWith('data: ')) {
+            try {
+              const json = JSON.parse(trimmed.slice(6));
+              if (json.error) throw new Error(`API 错误: ${json.error.message || JSON.stringify(json.error)}`);
+              const delta = json.choices?.[0]?.delta?.content;
+              if (delta) {
+                receivedAnyToken = true;
+                resetStallTimer();
+                yield delta;
+              }
+            } catch (e) {
+              // 显式 API 错误向上抛
+              if (e && e.message && e.message.startsWith('API 错误')) throw e;
+              // 其余解析错误忽略（兼容部分接口的注释/心跳行）
+            }
+          } else {
+            // 非 SSE 行：累积，流结束后尝试作为整体 JSON 错误体解析
+            nonDataBuffer += trimmed;
           }
         }
       }
+
+      // 流结束但从未收到 token：可能是非标准 SSE 的错误响应
+      if (stallTriggered) {
+        throw new Error('AI 响应超时（30 秒内未返回任何内容），请检查网络或接口配置');
+      }
+      if (!receivedAnyToken && nonDataBuffer.trim()) {
+        try {
+          const json = JSON.parse(nonDataBuffer.trim());
+          if (json.error) throw new Error(`API 错误: ${json.error.message || JSON.stringify(json.error)}`);
+          throw new Error(`未收到有效回复: ${nonDataBuffer.slice(0, 200)}`);
+        } catch (e) {
+          if (e && e.message && e.message.startsWith('API 错误')) throw e;
+          throw new Error(`未收到有效回复（接口可能未返回标准 SSE 流）: ${nonDataBuffer.slice(0, 200)}`);
+        }
+      }
+    } finally {
+      if (stallTimer) clearTimeout(stallTimer);
     }
   }
 
@@ -3728,7 +3883,12 @@
       el.classList.remove('streaming');
       el.classList.add('markdown-body');
       if (typeof marked !== 'undefined' && aiResultRawText) {
-        el.innerHTML = marked.parse(aiResultRawText);
+        const rawHtml = marked.parse(aiResultRawText);
+        // 防御 XSS：AI 输出不可信，统一用 DOMPurify 清洗后再注入
+        const safeHtml = (typeof DOMPurify !== 'undefined')
+          ? DOMPurify.sanitize(rawHtml, { USE_PROFILES: { html: true } })
+          : rawHtml;
+        el.innerHTML = safeHtml;
       }
       el.style.opacity = '1';
     }, 200);
@@ -5216,8 +5376,12 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
         rawText += chunk;
         contentEl.textContent = rawText;
       }
-      // 流式完成后渲染 Markdown
-      contentEl.innerHTML = `<div class="markdown-body">${typeof marked !== 'undefined' ? marked.parse(rawText) : escapeHtml(rawText)}</div>`;
+      // 流式完成后渲染 Markdown（DOMPurify 清洗，防 XSS）
+      const rawHtml = typeof marked !== 'undefined' ? marked.parse(rawText) : escapeHtml(rawText);
+      const safeHtml = (typeof DOMPurify !== 'undefined')
+        ? DOMPurify.sanitize(rawHtml, { USE_PROFILES: { html: true } })
+        : rawHtml;
+      contentEl.innerHTML = `<div class="markdown-body">${safeHtml}</div>`;
     } catch (err) {
       if (err.name === 'AbortError') {
         contentEl.innerHTML = '<span class="ai-hint-text">已取消</span>';

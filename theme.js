@@ -16,8 +16,26 @@
     }
   }
 
+  function resolveAutoMode() {
+    // 'auto' → 根据系统偏好解析为 'light' / 'dark'
+    try {
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    } catch (e) {
+      return DEFAULT_THEME;
+    }
+  }
+
+  function applyTheme(mode) {
+    // auto 模式不写 data-theme，交给 CSS 媒体查询；其余显式设置
+    if (mode === 'auto') {
+      document.documentElement.removeAttribute('data-theme');
+    } else {
+      document.documentElement.setAttribute('data-theme', mode);
+    }
+  }
+
   function setTheme(mode) {
-    document.documentElement.setAttribute('data-theme', mode);
+    applyTheme(mode);
     try {
       localStorage.setItem(STORAGE_KEY, mode);
     } catch (e) {}
@@ -28,16 +46,25 @@
   }
 
   function toggleTheme() {
-    const current = document.documentElement.getAttribute('data-theme') || DEFAULT_THEME;
-    const next = current === 'dark' ? 'light' : 'dark';
+    const current = getSavedTheme();
+    // 在 dark/auto 之间切换时都回到 light，反之回到 dark
+    const next = (current === 'dark' || current === 'auto') ? 'light' : 'dark';
     setTheme(next);
     return next;
   }
 
   async function initTheme() {
-    // 先从 localStorage 读取（避免闪烁）
+    // 先从 localStorage 读取（避免闪烁），auto 在首屏即解析
     let mode = getSavedTheme();
-    document.documentElement.setAttribute('data-theme', mode);
+    applyTheme(mode);
+
+    // 监听系统主题变化（仅 auto 模式生效）
+    try {
+      const mql = window.matchMedia('(prefers-color-scheme: light)');
+      mql.onchange = () => {
+        if (getSavedTheme() === 'auto') applyTheme('auto');
+      };
+    } catch (e) {}
 
     // 然后从 chrome.storage 同步
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
@@ -45,7 +72,7 @@
         const result = await chrome.runtime.sendMessage({ type: 'getSetting', key: STORAGE_KEY });
         if (result && result.value && result.value !== mode) {
           mode = result.value;
-          document.documentElement.setAttribute('data-theme', mode);
+          applyTheme(mode);
           try {
             localStorage.setItem(STORAGE_KEY, mode);
           } catch (e) {}

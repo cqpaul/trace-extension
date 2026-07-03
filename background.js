@@ -51,7 +51,12 @@ function getDomain(url) {
 }
 
 function getDateString(timestamp) {
-  return new Date(timestamp).toISOString().split('T')[0];
+  // 使用本地时区构造 YYYY-MM-DD，避免 UTC 导致凌晨浏览被记到前一天
+  const d = new Date(timestamp);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 function normalizeCategory(cat) {
@@ -137,6 +142,24 @@ let CATEGORY_RULES = null;
 
 const CUSTOM_RULES_KEY = 'customCategoryRules';
 
+// 合并 base 与 custom 分类：custom 顺序优先（支持拖拽排序持久化），
+// custom 中存在的分类整体覆盖 base（保持原 override 语义），base 独有的分类按 base 顺序追加。
+// deleted 为用户已删除的分类名列表：其中的分类即使存在于 base 也不会被重新加回，
+// 从而允许删除 base 内置分类（如「社交」「购物」）。
+function mergeCategories(base, custom, deleted) {
+  const delSet = new Set(deleted || []);
+  const merged = {};
+  for (const k of Object.keys(custom || {})) {
+    if (delSet.has(k)) continue; // 已删除，跳过 stale 残留
+    merged[k] = custom[k] || { domains: [] };
+  }
+  for (const k of Object.keys(base || {})) {
+    if (k in merged || delSet.has(k)) continue; // 已存在或已删除
+    merged[k] = base[k];
+  }
+  return merged;
+}
+
 async function loadCategoryRules() {
   try {
     const url = chrome.runtime.getURL('data/category-rules.json');
@@ -144,8 +167,9 @@ async function loadCategoryRules() {
     const baseRules = await resp.json();
     const customRules = await loadCustomCategoryRules();
     CATEGORY_RULES = {
-      categories: { ...baseRules.categories, ...customRules.categories },
-      searchEngines: { ...baseRules.searchEngines, ...customRules.searchEngines }
+      categories: mergeCategories(baseRules.categories, customRules.categories, customRules.deletedCategories),
+      searchEngines: { ...baseRules.searchEngines, ...customRules.searchEngines },
+      deletedCategories: Array.isArray(customRules.deletedCategories) ? customRules.deletedCategories : []
     };
     console.log('[Trace] Category rules loaded');
   } catch (err) {
@@ -172,6 +196,7 @@ async function loadCustomCategoryRules() {
         rules.categories[cat] = { domains: [] };
       }
     }
+    if (!Array.isArray(rules.deletedCategories)) rules.deletedCategories = [];
     return rules;
   } catch (err) {
     console.error('[Trace] Failed to load custom category rules:', err);
@@ -188,6 +213,12 @@ async function saveCustomCategoryRules(rules) {
         rules.categories[cat] = { domains: [] };
       }
     }
+    // 兜底分类永远不可删除：从墓碑列表中剔除
+    if (Array.isArray(rules.deletedCategories)) {
+      rules.deletedCategories = rules.deletedCategories.filter(c => !DEFAULT_CATS.includes(c));
+    } else {
+      rules.deletedCategories = [];
+    }
     const db = await initDB();
     await new Promise((resolve, reject) => {
       const tx = db.transaction('settings', 'readwrite');
@@ -199,7 +230,7 @@ async function saveCustomCategoryRules(rules) {
     // 重新加载规则以更新内存中的 CATEGORY_RULES
     await loadCategoryRules();
     // 重新分类已有 sessions
-    await reclassifyRecentSessions();
+    await reclassifyAllSessions();
     return true;
   } catch (err) {
     console.error('[Trace] Failed to save custom category rules:', err);
@@ -219,7 +250,7 @@ async function resetCategoryRules() {
     });
     await loadCategoryRules();
     // 重新分类已有 sessions
-    await reclassifyRecentSessions();
+    await reclassifyAllSessions();
     return true;
   } catch (err) {
     console.error('[Trace] Failed to reset category rules:', err);
@@ -230,48 +261,43 @@ async function resetCategoryRules() {
 /**
  * 重新分类最近7天的 sessions（规则变更后同步历史数据）
  */
-async function reclassifyRecentSessions() {
+// 分类规则变更后，重算所有会话的 category，使概览/域名管理/知识图谱等各页保持一致。
+// 旧实现只重算近 7 天，导致 7 天前的会话（及由它推导出的域名分类）在改派后仍显示旧分类。
+async function reclassifyAllSessions() {
   const db = await initDB();
-  const dates = [];
-  for (let i = 0; i < 7; i++) {
-    dates.push(getDateString(Date.now() - i * 86400000));
-  }
+
+  const allSessions = await new Promise((resolve, reject) => {
+    const tx = db.transaction('sessions', 'readonly');
+    const store = tx.objectStore('sessions');
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
 
   const affectedDates = new Set();
-  let updateCount = 0;
+  const toUpdate = [];
 
-  for (const date of dates) {
-    const sessions = await new Promise((resolve, reject) => {
-      const tx = db.transaction('sessions', 'readonly');
+  for (const session of allSessions) {
+    if (!session.domain) continue;
+    const newCategory = classify(session.domain) || '其他';
+    if (newCategory !== session.category) {
+      session.category = newCategory;
+      toUpdate.push(session);
+      const d = session.date || (session.startTime ? getDateString(new Date(session.startTime)) : getDateString(Date.now()));
+      affectedDates.add(d);
+    }
+  }
+
+  if (toUpdate.length > 0) {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction('sessions', 'readwrite');
       const store = tx.objectStore('sessions');
-      const index = store.index('date');
-      const req = index.getAll(date);
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
-
-    const toUpdate = [];
-    for (const session of sessions) {
-      const newCategory = classify(session.domain) || '其他';
-      if (newCategory !== session.category) {
-        session.category = newCategory;
-        toUpdate.push(session);
-        affectedDates.add(session.date);
+      for (const session of toUpdate) {
+        store.put(session);
       }
-    }
-
-    if (toUpdate.length > 0) {
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction('sessions', 'readwrite');
-        const store = tx.objectStore('sessions');
-        for (const session of toUpdate) {
-          store.put(session);
-        }
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      });
-      updateCount += toUpdate.length;
-    }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
   }
 
   // 重新计算受影响的 dailyStats
@@ -283,12 +309,12 @@ async function reclassifyRecentSessions() {
     }
   }
 
-  if (updateCount > 0) {
+  if (toUpdate.length > 0) {
     invalidateTodayStatsCache();
     await updateBadge();
   }
 
-  console.log('[Trace] Reclassified', updateCount, 'sessions across', affectedDates.size, 'dates');
+  console.log('[Trace] Reclassified', toUpdate.length, 'sessions across', affectedDates.size, 'dates');
 }
 
 function classify(domain) {
@@ -688,6 +714,72 @@ async function recalculateDailyStats(date) {
 }
 
 /**
+ * 清理超过保留期的数据（sessions / dailyStats / snippets）
+ * 字符串日期 YYYY-MM-DD 字典序与时间序一致，可用 IDBKeyRange 范围删除。
+ */
+async function cleanupOldData(retentionDays) {
+  const db = await initDB();
+
+  // 未显式传入时，从 settings store 读取（默认值由 onInstalled 写入）
+  if (typeof retentionDays !== 'number' || retentionDays <= 0) {
+    retentionDays = await new Promise(resolve => {
+      const tx = db.transaction('settings', 'readonly');
+      const req = tx.objectStore('settings').get('dataRetentionDays');
+      req.onsuccess = () => resolve(req.result ? req.result.value : 90);
+      req.onerror = () => resolve(90);
+    });
+    if (typeof retentionDays !== 'number' || retentionDays <= 0) retentionDays = 90;
+  }
+  const cutoff = new Date();
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - retentionDays);
+  const cutoffStr = getDateString(cutoff.getTime());
+  const cutoffMs = cutoff.getTime();
+
+  const oldStatKeys = await new Promise((resolve, reject) => {
+    const tx = db.transaction('dailyStats', 'readonly');
+    const req = tx.objectStore('dailyStats').getAllKeys(IDBKeyRange.upperBound(cutoffStr, true));
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+
+  const oldSessionIds = await new Promise((resolve, reject) => {
+    const tx = db.transaction('sessions', 'readonly');
+    const idx = tx.objectStore('sessions').index('date');
+    const req = idx.getAllKeys(IDBKeyRange.upperBound(cutoffStr, true));
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+
+  const oldSnippetIds = await new Promise((resolve, reject) => {
+    const tx = db.transaction('snippets', 'readonly');
+    const idx = tx.objectStore('snippets').index('timestamp');
+    const req = idx.getAllKeys(IDBKeyRange.upperBound(cutoffMs, true));
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+
+  const total = oldStatKeys.length + oldSessionIds.length + oldSnippetIds.length;
+  if (total === 0) return 0;
+
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(['sessions', 'dailyStats', 'snippets'], 'readwrite');
+    const sStore = tx.objectStore('sessions');
+    const dStore = tx.objectStore('dailyStats');
+    const nStore = tx.objectStore('snippets');
+    oldStatKeys.forEach(k => dStore.delete(k));
+    oldSessionIds.forEach(id => sStore.delete(id));
+    oldSnippetIds.forEach(id => nStore.delete(id));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+
+  invalidateTodayStatsCache();
+  console.log(`[Trace] Cleanup: removed ${oldSessionIds.length} sessions, ${oldStatKeys.length} dailyStats, ${oldSnippetIds.length} snippets older than ${cutoffStr}`);
+  return total;
+}
+
+/**
  * 更新已有 session 的内容摘要（由 content script 回调）
  */
 async function enrichSession(domain, url, summary, keywords, pageType, fallbackCategory) {
@@ -768,15 +860,25 @@ chrome.windows.onFocusChanged.addListener(async (windowId) => {
 
 // AFK 检测 Alarm
 chrome.alarms.onAlarm.addListener(async (alarm) => {
-  if (alarm.name !== 'afk-check') return;
-
-  try {
-    const state = await chrome.idle.queryState(AFK_THRESHOLD_SECONDS);
-    if (state === 'idle' || state === 'locked') {
-      await endCurrentSession('afk');
+  if (alarm.name === 'afk-check') {
+    try {
+      const state = await chrome.idle.queryState(AFK_THRESHOLD_SECONDS);
+      if (state === 'idle' || state === 'locked') {
+        await endCurrentSession('afk');
+      }
+    } catch (err) {
+      console.error('[Trace] AFK check error:', err);
     }
-  } catch (err) {
-    console.error('[Trace] AFK check error:', err);
+    return;
+  }
+
+  if (alarm.name === 'data-cleanup') {
+    try {
+      await cleanupOldData();
+    } catch (err) {
+      console.error('[Trace] Data cleanup error:', err);
+    }
+    return;
   }
 });
 
@@ -837,29 +939,43 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (request.type === 'updateDomainCategory') {
         const { domain, category } = request.data;
         const db = await initDB();
-        const tx = db.transaction('sessions', 'readwrite');
-        const store = tx.objectStore('sessions');
-        const index = store.index('domain');
-        const req = index.getAll(domain);
-        req.onsuccess = async () => {
-          const sessions = req.result || [];
-          const affectedDates = new Set();
-          sessions.forEach(s => {
-            s.category = normalizeCategory(category);
-            store.put(s);
-            if (s.date) affectedDates.add(s.date);
+
+        // 1. 先在 readonly 事务中读出该域名所有 sessions（事务内混 await 易触发 TransactionInactiveError）
+        const sessions = await new Promise((resolve, reject) => {
+          const tx = db.transaction('sessions', 'readonly');
+          const index = tx.objectStore('sessions').index('domain');
+          const req = index.getAll(domain);
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+
+        const normalizedCat = normalizeCategory(category);
+        const affectedDates = new Set();
+        sessions.forEach(s => {
+          s.category = normalizedCat;
+          if (s.date) affectedDates.add(s.date);
+        });
+
+        // 2. 单独的 readwrite 事务批量回写
+        if (sessions.length > 0) {
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction('sessions', 'readwrite');
+            const store = tx.objectStore('sessions');
+            sessions.forEach(s => store.put(s));
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error);
           });
-          // 重新计算受影响日期的 dailyStats
-          for (const date of affectedDates) {
-            try {
-              await recalculateDailyStats(date);
-            } catch (e) {
-              console.error('[Trace] recalculateDailyStats failed:', e);
-            }
+        }
+
+        // 3. 事务已提交后再重新计算受影响日期的 dailyStats
+        for (const date of affectedDates) {
+          try {
+            await recalculateDailyStats(date);
+          } catch (e) {
+            console.error('[Trace] recalculateDailyStats failed:', e);
           }
-          sendResponse({ success: true, count: sessions.length });
-        };
-        req.onerror = () => sendResponse({ success: false, error: req.error?.message });
+        }
+        sendResponse({ success: true, count: sessions.length });
         return;
       }
 
@@ -869,6 +985,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (request.type === 'getTodayStats') {
         try {
           const stats = await getTodayStatsFromCacheOrDB();
+          // 叠加当前进行中的会话时长（聚合表只在会话结束时才更新）
+          if (stats) {
+            const { currentSession } = await chrome.storage.session.get('currentSession');
+            if (currentSession && currentSession.startTime) {
+              const today = getDateString(Date.now());
+              if (currentSession.date === today) {
+                const liveMs = Date.now() - currentSession.startTime;
+                if (liveMs > 0) {
+                  // 返回副本，避免污染缓存
+                  const merged = { ...stats, totalDuration: (stats.totalDuration || 0) + liveMs };
+                  sendResponse({ stats: merged, liveSessionMs: liveMs });
+                  return;
+                }
+              }
+            }
+          }
           sendResponse({ stats });
         } catch (err) {
           sendResponse({ stats: null, error: err.message });
@@ -1053,27 +1185,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             const snippet = getReq.result;
             if (snippet) {
               snippet.userTags = userTags || [];
-              store.put(snippet);
-            }
-          };
-          tx.oncomplete = () => resolve();
-          tx.onerror = () => reject(tx.error);
-        });
-        sendResponse({ success: true });
-      }
-
-      // ---- 更新灵感碎片内容（编辑） ----
-      else if (request.type === 'updateSnippet') {
-        const { id, updates } = request;
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction('snippets', 'readwrite');
-          const store = tx.objectStore('snippets');
-          const getReq = store.get(id);
-          getReq.onsuccess = () => {
-            const snippet = getReq.result;
-            if (snippet) {
-              if (updates.text !== undefined) snippet.text = updates.text;
-              if (updates.keywords !== undefined) snippet.keywords = updates.keywords;
               store.put(snippet);
             }
           };
@@ -1412,8 +1523,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
       // ---- 分类规则 ----
       else if (request.type === 'getCategoryRules') {
-        const customRules = await loadCustomCategoryRules();
-        sendResponse({ rules: customRules });
+        // 返回 base ∪ custom 合并后的完整规则，使默认分类在域名管理页可见
+        await loadCategoryRules();
+        sendResponse({ rules: CATEGORY_RULES });
       }
 
       else if (request.type === 'setCategoryRules') {
@@ -1449,6 +1561,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
   // 创建 AFK 检测 alarm
   chrome.alarms.create('afk-check', { periodInMinutes: AFK_CHECK_INTERVAL_MINUTES });
+  // 创建数据保留清理 alarm（每 24 小时一次）
+  chrome.alarms.create('data-cleanup', { periodInMinutes: 60 * 24, when: Date.now() + 60 * 1000 });
 
   // 初始化数据库
   try {
@@ -1464,18 +1578,17 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   // 初始化默认设置
   const defaults = {
     'trackingEnabled': true,
-    'granularity': 'domain',      // 'domain' | 'url'
-    'afkThreshold': 180,          // 秒
-    'minRecordDuration': 5,       // 秒
     'dataRetentionDays': 90,
     'showBadge': true,
-    'sensitiveDomainsEnabled': true,
     'captureReadingDepth': true,
     'captureSnippets': false,
     'aiApiKey': '',
     'aiModel': 'qwen-turbo',
     'aiBaseUrl': '',
-    'themeMode': 'dark'
+    'aiProvider': 'dashscope',
+    'aiEnabled': false,
+    'themeMode': 'dark',
+    'themeColor': '#3b82f6'
   };
 
   const db = await initDB();
@@ -1495,7 +1608,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 
   // 同步关键设置到 chrome.storage.local
-  const quickSettings = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeMode'];
+  const quickSettings = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeMode', 'themeColor'];
   const settingsToSync = {};
   for (const key of quickSettings) {
     const result = await new Promise(resolve => {
@@ -1514,6 +1627,9 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 chrome.runtime.onStartup.addListener(async () => {
   console.log('[Trace] Browser startup');
   chrome.alarms.create('afk-check', { periodInMinutes: AFK_CHECK_INTERVAL_MINUTES });
+  chrome.alarms.create('data-cleanup', { periodInMinutes: 60 * 24, when: Date.now() + 60 * 1000 });
   await updateBadge();
+  // 启动时顺手清理一次过期数据（非阻塞，失败不影响主流程）
+  cleanupOldData().catch(err => console.error('[Trace] Startup cleanup error:', err));
 });
 

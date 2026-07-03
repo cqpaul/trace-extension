@@ -209,9 +209,10 @@
     window.addEventListener('load', analyzePage);
   }
 
-  // SPA 页面：监听 URL 变化（History API）
+  // SPA 页面：监听 URL 变化（History API），替代全量 MutationObserver
+  // —— 全量监听 document subtree 在重型页面上每秒触发数十次回调，开销过大。
   let lastUrl = location.href;
-  const observer = new MutationObserver(() => {
+  function onUrlChanged() {
     if (location.href !== lastUrl) {
       lastUrl = location.href;
       // 重置阅读深度指标
@@ -219,8 +220,27 @@
       // 延迟执行，等待新页面渲染
       setTimeout(analyzePage, 2000);
     }
-  });
-  observer.observe(document, { subtree: true, childList: true });
+  }
+
+  // patch history 方法，捕获 pushState / replaceState 触发的跳转
+  try {
+    const wrap = (key) => {
+      const orig = history[key];
+      if (typeof orig !== 'function') return;
+      history[key] = function (...args) {
+        const ret = orig.apply(this, args);
+        // 异步触发，确保应用层路由逻辑先执行
+        setTimeout(onUrlChanged, 0);
+        return ret;
+      };
+    };
+    wrap('pushState');
+    wrap('replaceState');
+    window.addEventListener('popstate', onUrlChanged);
+  } catch (e) { /* 某些沙箱环境可能禁用 history patch */ }
+
+  // 兜底轮询：少数框架不触发 popstate / 不走 history API，每 1s 检查一次（开销极小）
+  setInterval(onUrlChanged, 1000);
 
   // ==================== 新增：阅读深度采集器 ====================
 
