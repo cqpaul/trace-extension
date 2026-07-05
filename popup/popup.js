@@ -21,6 +21,9 @@
   };
 
   function getCategoryColor(category) {
+    // 优先读取用户在 Dashboard 设置的自定义颜色，保持与 Dashboard 一致
+    const customColor = customCategoryColors[category];
+    if (customColor) return customColor;
     const token = CATEGORY_TOKEN_MAP[category];
     if (token) return `var(${token})`;
     // 自定义分类：基于 HSL 生成
@@ -30,6 +33,15 @@
     }
     const hue = Math.abs(hash % 360);
     return `hsl(${hue}, 55%, 58%)`;
+  }
+
+  // 用户自定义分类颜色映射（category -> color），从分类规则加载
+  const customCategoryColors = {};
+
+  function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text == null ? '' : String(text);
+    return div.innerHTML;
   }
 
   // ==================== DOM 引用 ====================
@@ -143,7 +155,7 @@
     let legendHTML = shown.map(function (item) {
       return `<div class="legend-item">
         <span class="legend-dot" style="background:${getCategoryColor(item.name)}"></span>
-        <span class="legend-name">${item.name}</span>
+        <span class="legend-name">${escapeHtml(item.name)}</span>
         <span class="legend-percent">${Math.round(item.percent * 100)}%</span>
       </div>`;
     }).join('');
@@ -171,9 +183,9 @@
         <li class="domain-item">
           <span class="domain-rank ${rankClass}">${i + 1}</span>
           ${faviconHtml}
-          <span class="domain-name">${d.domain}</span>
+          <span class="domain-name">${escapeHtml(d.domain)}</span>
           <span class="domain-duration">${formatDuration(d.duration)}</span>
-          <span class="domain-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span>
+          <span class="domain-tag" style="background:${color}22;color:${color}">${escapeHtml(d.category || '其他')}</span>
         </li>
       `;
     }).join('');
@@ -233,6 +245,20 @@
     }
   }
 
+  // 加载分类规则中的自定义颜色，保证 Popup 与 Dashboard 颜色一致
+  async function loadCustomCategoryColors() {
+    try {
+      const { rules } = await chrome.runtime.sendMessage({ type: 'getCategoryRules' });
+      const cats = rules && rules.categories ? rules.categories : {};
+      Object.keys(customCategoryColors).forEach(k => delete customCategoryColors[k]);
+      for (const [name, rule] of Object.entries(cats)) {
+        if (rule && rule.color) customCategoryColors[name] = rule.color;
+      }
+    } catch (e) {
+      // 取规则失败则回退到 TOKEN_MAP+hash
+    }
+  }
+
   // ==================== 操作 ====================
 
   function openDashboard() {
@@ -276,6 +302,7 @@
 
   loadThemeColor();
   checkAIDisplay();
-  loadTodayData();
+  // 先加载自定义分类颜色，再渲染今日数据，避免环形图/图例颜色与 Dashboard 不一致
+  loadCustomCategoryColors().then(loadTodayData);
 
 })();

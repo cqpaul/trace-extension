@@ -139,6 +139,7 @@ function updateTodayStatsCache(stats) {
 
 // ==================== 分类规则 ====================
 let CATEGORY_RULES = null;
+let categoryRulesLoaded = false; // 内存合并结果是否已就绪，避免每次 getCategoryRules 都 fetch+merge
 
 const CUSTOM_RULES_KEY = 'customCategoryRules';
 
@@ -171,10 +172,12 @@ async function loadCategoryRules() {
       searchEngines: { ...baseRules.searchEngines, ...customRules.searchEngines },
       deletedCategories: Array.isArray(customRules.deletedCategories) ? customRules.deletedCategories : []
     };
+    categoryRulesLoaded = true;
     console.log('[Trace] Category rules loaded');
   } catch (err) {
     console.error('[Trace] Failed to load category rules:', err);
-    CATEGORY_RULES = { categories: {}, searchEngines: {} };
+    CATEGORY_RULES = { categories: {}, searchEngines: {}, deletedCategories: [] };
+    categoryRulesLoaded = true;
   }
 }
 
@@ -400,7 +403,12 @@ async function endCurrentSession(reason) {
   if (!currentSession) return;
 
   const endTime = Date.now();
-  const duration = endTime - currentSession.startTime;
+  // AFK 触发时，idle 已持续 ≥ AFK_THRESHOLD，这段无输入时长不应计入浏览。
+  // 以 endTime - AFK_THRESHOLD 近似还原"最后一次有输入的时刻"作为有效结束点。
+  const effectiveEnd = (reason === 'afk')
+    ? Math.max(currentSession.startTime, endTime - AFK_THRESHOLD_SECONDS * 1000)
+    : endTime;
+  const duration = effectiveEnd - currentSession.startTime;
 
   // 立即移除 currentSession，防止 Service Worker 终止后重复计算
   await chrome.storage.session.remove('currentSession');
@@ -449,10 +457,10 @@ async function endCurrentSession(reason) {
       });
       const category = latestSession?.category || currentSession.category;
 
-      await updateSession(currentSession.id, { endTime, duration, category, ...readingFields });
-      await updateDailyStats({ ...currentSession, endTime, duration, category, ...readingFields });
+      await updateSession(currentSession.id, { endTime: effectiveEnd, duration, category, ...readingFields });
+      await updateDailyStats({ ...currentSession, endTime: effectiveEnd, duration, category, ...readingFields });
     } else {
-      const session = { ...currentSession, endTime, duration, ...readingFields };
+      const session = { ...currentSession, endTime: effectiveEnd, duration, ...readingFields };
       await saveSession(session);
       await updateDailyStats(session);
     }
@@ -864,6 +872,11 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
     try {
       const state = await chrome.idle.queryState(AFK_THRESHOLD_SECONDS);
       if (state === 'idle' || state === 'locked') {
+        // 媒体播放豁免：看视频/听音频时无键鼠输入属于正常消费内容，不应判 AFK。
+        // 向当前激活标签页的 content script 查询是否有媒体正在播放。
+        if (await isMediaPlayingInActiveTab()) {
+          return;
+        }
         await endCurrentSession('afk');
       }
     } catch (err) {
@@ -886,6 +899,22 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
 chrome.runtime.onSuspend.addListener(() => {
   endCurrentSession('suspend');
 });
+
+/**
+ * 查询当前激活标签页是否正在播放媒体（视频/音频）。
+ * 用于 AFK 豁免：看视频/听音频时无键鼠输入属于正常内容消费。
+ */
+async function isMediaPlayingInActiveTab() {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+    if (!tab || !tab.id) return false;
+    const resp = await chrome.tabs.sendMessage(tab.id, { type: 'isMediaPlaying' }, { frameId: 0 })
+      .catch(() => null);
+    return !!(resp && resp.playing);
+  } catch (e) {
+    return false;
+  }
+}
 
 // ==================== 消息通信（供 Popup / Dashboard / Content Script 调用）====================
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -917,8 +946,26 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       // ---- Content Script 回调：灵感碎片复制 ----
       if (request.type === 'snippetCopied') {
         const { text, domain, url, title, keywords } = request.data;
-        console.log('[Trace] Snippet received:', domain, text.slice(0, 40));
         const now = Date.now();
+        const db = await initDB();
+
+        // 去重：同一域名下已存在相同文本的碎片则跳过，避免重复复制产生多条重复记录
+        const dup = await new Promise((resolve) => {
+          const tx = db.transaction('snippets', 'readonly');
+          const idx = tx.objectStore('snippets').index('domain');
+          const req = idx.getAll(domain || '');
+          req.onsuccess = () => {
+            const list = req.result || [];
+            resolve(list.some(s => (s.text || '') === text));
+          };
+          req.onerror = () => resolve(false);
+        });
+        if (dup) {
+          sendResponse({ success: true, duplicate: true });
+          return;
+        }
+
+        console.log('[Trace] Snippet received:', domain, text.slice(0, 40));
         const snippet = {
           date: getDateString(now),
           text,
@@ -993,9 +1040,11 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               if (currentSession.date === today) {
                 const liveMs = Date.now() - currentSession.startTime;
                 if (liveMs > 0) {
+                  // 上限裁剪：防止 SW 休眠产生的僵尸会话导致实时时长膨胀（与保存时的 MAX_SESSION_DURATION_MS 一致）
+                  const safeLiveMs = Math.min(liveMs, MAX_SESSION_DURATION_MS);
                   // 返回副本，避免污染缓存
-                  const merged = { ...stats, totalDuration: (stats.totalDuration || 0) + liveMs };
-                  sendResponse({ stats: merged, liveSessionMs: liveMs });
+                  const merged = { ...stats, totalDuration: (stats.totalDuration || 0) + safeLiveMs };
+                  sendResponse({ stats: merged, liveSessionMs: safeLiveMs });
                   return;
                 }
               }
@@ -1318,15 +1367,37 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         try {
           const db = await initDB();
 
-          // 1. 导入 sessions（去掉自增id，让数据库重新分配）
+          // 0. 预读已存在的 session 指纹（domain|startTime），用于导入去重，避免重复导入翻倍数据
+          const existingSessionKeys = new Set();
+          await new Promise((resolve) => {
+            const tx = db.transaction('sessions', 'readonly');
+            const store = tx.objectStore('sessions');
+            const req = store.openCursor();
+            req.onsuccess = () => {
+              const cursor = req.result;
+              if (cursor) {
+                const s = cursor.value;
+                if (s && s.startTime) existingSessionKeys.add(`${s.domain || ''}|${s.startTime}`);
+                cursor.continue();
+              } else {
+                resolve();
+              }
+            };
+            req.onerror = () => resolve();
+          });
+
+          // 1. 导入 sessions（去掉自增id，让数据库重新分配；按 domain+startTime 去重）
           if (Array.isArray(data.sessions) && data.sessions.length > 0) {
             const tx = db.transaction('sessions', 'readwrite');
             const store = tx.objectStore('sessions');
             for (const session of data.sessions) {
               if (!session || !session.startTime) continue;
+              const key = `${session.domain || ''}|${session.startTime}`;
+              if (existingSessionKeys.has(key)) continue; // 已存在，跳过
               try {
                 const { id, ...sessionData } = session;
                 store.add(sessionData);
+                existingSessionKeys.add(key); // 防止文件内自身重复
                 result.sessionsImported++;
                 if (sessionData.date) affectedDates.add(sessionData.date);
               } catch (e) {
@@ -1403,15 +1474,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             });
           }
 
-          // 3. 导入 snippets（去掉自增id）
+          // 3. 导入 snippets（去掉自增id；按 domain+timestamp 去重，避免重复导入翻倍）
           if (Array.isArray(data.snippets) && data.snippets.length > 0) {
+            const existingSnippetKeys = new Set();
+            await new Promise((resolve) => {
+              const rtx = db.transaction('snippets', 'readonly');
+              const ridx = rtx.objectStore('snippets').index('domain');
+              const rreq = ridx.openCursor();
+              rreq.onsuccess = () => {
+                const cursor = rreq.result;
+                if (cursor) {
+                  const s = cursor.value;
+                  if (s && s.timestamp) existingSnippetKeys.add(`${s.domain || ''}|${s.timestamp}`);
+                  cursor.continue();
+                } else resolve();
+              };
+              rreq.onerror = () => resolve();
+            });
+
             const tx = db.transaction('snippets', 'readwrite');
             const store = tx.objectStore('snippets');
             for (const snippet of data.snippets) {
               if (!snippet || !snippet.timestamp) continue;
+              const key = `${snippet.domain || ''}|${snippet.timestamp}`;
+              if (existingSnippetKeys.has(key)) continue;
               try {
                 const { id, ...snippetData } = snippet;
                 store.add(snippetData);
+                existingSnippetKeys.add(key);
                 result.snippetsImported++;
               } catch (e) {
                 result.errors.push('snippet: ' + e.message);
@@ -1424,13 +1514,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           }
 
           // 4. 导入 settings（分类规则、AI配置等）
+          //    安全过滤：aiApiKey 永不接受导入（防止构造文件覆盖他人 Key）。
+          const IMPORT_SETTING_BLOCKLIST = new Set(['aiApiKey']);
+          //    分类规则做合并而非整体替换，避免覆盖本机已有规则与墓碑（deletedCategories）。
+          let importedCategoryRules = null;
           if (Array.isArray(data.settings) && data.settings.length > 0) {
             const tx = db.transaction('settings', 'readwrite');
             const store = tx.objectStore('settings');
             for (const item of data.settings) {
               if (!item || !item.key) continue;
+              if (IMPORT_SETTING_BLOCKLIST.has(item.key)) continue; // 敏感 key 跳过
               try {
-                store.put({ key: item.key, value: item.value });
+                if (item.key === CUSTOM_RULES_KEY) {
+                  // 暂存，事务外与现有规则合并后再写（事务内不宜 await 读现有）
+                  importedCategoryRules = item.value;
+                } else {
+                  store.put({ key: item.key, value: item.value });
+                }
                 result.settingsImported++;
               } catch (e) {
                 result.errors.push('setting: ' + e.message);
@@ -1443,13 +1543,38 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             // 同步部分设置到 chrome.storage.local
             const syncKeys = ['trackingEnabled', 'showBadge', 'captureSnippets', 'captureReadingDepth', 'themeColor', 'themeMode'];
             for (const item of data.settings) {
-              if (item && item.key && syncKeys.includes(item.key)) {
+              if (item && item.key && syncKeys.includes(item.key) && !IMPORT_SETTING_BLOCKLIST.has(item.key)) {
                 await chrome.storage.local.set({ [item.key]: item.value });
               }
             }
-            // 如果包含分类规则，重新加载
-            const hasCategoryRules = data.settings.some(s => s && s.key === CUSTOM_RULES_KEY);
-            if (hasCategoryRules) {
+            // 分类规则合并：本机现有规则 + 导入规则（保留本机 deletedCategories 墓碑，避免已删 base 分类复活）
+            if (importedCategoryRules) {
+              const currentCustom = await loadCustomCategoryRules();
+              const mergedCats = {};
+              // 先放本机现有（保持顺序与墓碑语义）
+              for (const [k, v] of Object.entries(currentCustom.categories || {})) {
+                mergedCats[k] = v;
+              }
+              // 再用导入规则覆盖/补充：导入的域名并入对应分类
+              const importedCats = (importedCategoryRules && importedCategoryRules.categories) || {};
+              for (const [catName, rule] of Object.entries(importedCats)) {
+                if (!rule) continue;
+                const existing = mergedCats[catName] || { domains: [] };
+                const domainSet = new Set([...(existing.domains || []), ...(rule.domains || [])]);
+                mergedCats[catName] = {
+                  domains: Array.from(domainSet),
+                  color: rule.color || existing.color
+                };
+              }
+              const mergedRules = {
+                categories: mergedCats,
+                searchEngines: { ...(currentCustom.searchEngines || {}), ...((importedCategoryRules && importedCategoryRules.searchEngines) || {}) },
+                deletedCategories: currentCustom.deletedCategories || []
+              };
+              await saveCustomCategoryRules(mergedRules);
+              result.settingsImported = result.settingsImported; // 计数已在上方 +1
+            }
+            if (importedCategoryRules) {
               await loadCategoryRules();
             }
           }
@@ -1524,7 +1649,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       // ---- 分类规则 ----
       else if (request.type === 'getCategoryRules') {
         // 返回 base ∪ custom 合并后的完整规则，使默认分类在域名管理页可见
-        await loadCategoryRules();
+        if (!categoryRulesLoaded || !CATEGORY_RULES) {
+          await loadCategoryRules();
+        }
         sendResponse({ rules: CATEGORY_RULES });
       }
 

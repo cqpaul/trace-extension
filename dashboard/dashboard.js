@@ -1212,7 +1212,12 @@
         .catch(() => showToast('复制失败', 'error'));
     } else if (btn.classList.contains('btn-open')) {
       const url = card.dataset.url;
-      if (url) window.open(url, '_blank');
+      // 仅允许 http(s) 打开，避免 javascript:/data: 等被构造的协议
+      if (url && /^https?:\/\//i.test(url)) {
+        window.open(url, '_blank');
+      } else {
+        showToast('原页面链接无效', 'error');
+      }
     } else if (btn.classList.contains('btn-delete')) {
       const confirmed = await showConfirmDialog('删除灵感碎片', '确定要删除这条灵感碎片吗？');
       if (!confirmed) return;
@@ -2125,8 +2130,12 @@
         if (!cats[oldCat].domains.includes(domain)) {
           cats[oldCat].domains.push(domain);
         }
-        await chrome.runtime.sendMessage({ type: 'setCategoryRules', rules: { categories: cats } });
-        currentCategoryRules = { categories: cats };
+        // 撤销时必须保留 deletedCategories 墓碑，否则已删除的 base 分类会复活
+        await chrome.runtime.sendMessage({
+          type: 'setCategoryRules',
+          rules: { categories: cats, deletedCategories: rules.deletedCategories || [] }
+        });
+        currentCategoryRules = { categories: cats, deletedCategories: rules.deletedCategories || [] };
         await loadSitesView();
         refreshCurrentView();
       });
@@ -2184,8 +2193,12 @@
             cats[oldCat].domains.push(domain);
           }
         }
-        await chrome.runtime.sendMessage({ type: 'setCategoryRules', rules: { categories: cats } });
-        currentCategoryRules = { categories: cats };
+        // 保留 deletedCategories 墓碑，避免已删除的 base 分类在撤销后复活
+        await chrome.runtime.sendMessage({
+          type: 'setCategoryRules',
+          rules: { categories: cats, deletedCategories: rules.deletedCategories || [] }
+        });
+        currentCategoryRules = { categories: cats, deletedCategories: rules.deletedCategories || [] };
         await loadSitesView();
         refreshCurrentView();
       });
@@ -2829,7 +2842,10 @@
 
   // ==================== 导入 / 导出 / 清除 ====================
   async function importData() {
-    const confirmed = await showConfirmDialog('导入数据', '导入将合并备份数据到当前数据库，已存在的日期数据会被累加合并。确定要继续吗？');
+    const confirmed = await showConfirmDialog(
+      '导入数据',
+      '导入将合并备份数据到当前数据库：\n· 浏览记录（sessions）按域名+开始时间去重，已存在的不会重复录入；\n· 每日统计会按累加合并；\n· 分类规则将与本机现有规则合并（保留你已删除的分类）；\n· 其他设置项（追踪开关、主题等）将被覆盖为备份中的值；\n· AI API Key 不会被导入。'
+    );
     if (!confirmed) return;
     const input = document.createElement('input');
     input.type = 'file';
@@ -2875,7 +2891,10 @@
   }
 
   async function clearData() {
-    const confirmed = await showConfirmDialog('清除数据', '确定要清除所有浏览记录吗？此操作不可恢复。');
+    const confirmed = await showConfirmDialog(
+      '清除浏览数据',
+      '确定要清除所有浏览记录吗？此操作不可恢复。\n· 将清除：会话记录、每日统计、灵感碎片。\n· 将保留：分类规则、AI 配置、主题与偏好等设置。'
+    );
     if (!confirmed) return;
     try {
       await chrome.runtime.sendMessage({ type: 'clearAllData' });

@@ -92,7 +92,27 @@
   function isImageGallery() {
     const images = document.querySelectorAll('img');
     const bodyText = document.body ? document.body.textContent.trim().length : 0;
-    return images.length > 10 && bodyText < 500;
+    // 收紧阈值：图片>20 且正文<200 才判为图集，避免商品详情页/缩略图列表被误判
+    return images.length > 20 && bodyText < 200;
+  }
+
+  // 是否有媒体正在播放（视频/音频）。用于 AFK 豁免：看视频/听音频时无键鼠输入属于正常内容消费。
+  function isMediaPlaying() {
+    try {
+      const videos = document.querySelectorAll('video');
+      for (const v of videos) {
+        if (v && !v.paused && !v.ended && v.readyState >= 2) return true;
+      }
+      const audios = document.querySelectorAll('audio');
+      for (const a of audios) {
+        if (a && !a.paused && !a.ended) return true;
+      }
+      // 页面内媒体元素通常不在 video/audio 标签下，检测常见播放器状态属性
+      if (document.pictureInPictureElement) return true;
+      return false;
+    } catch (e) {
+      return false;
+    }
   }
 
   // ==================== 主逻辑 ====================
@@ -135,33 +155,42 @@
     }
     else {
       // 普通文章页：用 Readability 提取
-      try {
-        const readability = new Readability(document.cloneNode(true), { spec: url });
-        const article = readability.parse();
+      // 大文档降级：克隆整个 document 再解析在重型页面会卡顿，DOM 过大时跳过 Readability，直接走 meta/标题兜底
+      const nodeCount = document.querySelectorAll('*').length;
+      const bodyLen = document.body ? (document.body.innerText || document.body.textContent || '').length : 0;
+      const tooLarge = nodeCount > 20000 || bodyLen > 200000;
+      if (tooLarge || typeof Readability === 'undefined') {
+        summary = metaDesc || getHeadingText() || title || '动态内容页面';
+        traceMetrics.contentLength = bodyLen;
+      } else {
+        try {
+          const readability = new Readability(document.cloneNode(true), { spec: url });
+          const article = readability.parse();
 
-        if (article && article.textContent && article.textContent.length > 50) {
-          // 优先使用 meta description 作为摘要（更精炼）
-          if (metaDesc && metaDesc.length >= 10 && metaDesc.length <= 300) {
-            summary = metaDesc;
+          if (article && article.textContent && article.textContent.length > 50) {
+            // 优先使用 meta description 作为摘要（更精炼）
+            if (metaDesc && metaDesc.length >= 10 && metaDesc.length <= 300) {
+              summary = metaDesc;
+            } else {
+              summary = article.excerpt || article.textContent.substring(0, 200).trim();
+            }
+
+            // 提取关键词
+            if (typeof KeywordExtractor !== 'undefined') {
+              keywords = KeywordExtractor.extractKeywords(article.textContent, 5);
+            }
+            // 记录正文字数（用于阅读深度雷达）
+            traceMetrics.contentLength = article.textContent.length;
           } else {
-            summary = article.excerpt || article.textContent.substring(0, 200).trim();
+            // Readability 失败，fallback 到 meta description
+            summary = metaDesc || getHeadingText() || title || '动态内容页面';
+            traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
           }
-
-          // 提取关键词
-          if (typeof KeywordExtractor !== 'undefined') {
-            keywords = KeywordExtractor.extractKeywords(article.textContent, 5);
-          }
-          // 记录正文字数（用于阅读深度雷达）
-          traceMetrics.contentLength = article.textContent.length;
-        } else {
-          // Readability 失败，fallback 到 meta description
-          summary = metaDesc || getHeadingText() || title || '动态内容页面';
+        } catch (err) {
+          console.log('[Trace] Readability error:', err);
+          summary = metaDesc || getHeadingText() || title || '内容提取失败';
           traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
         }
-      } catch (err) {
-        console.log('[Trace] Readability error:', err);
-        summary = metaDesc || getHeadingText() || title || '内容提取失败';
-        traceMetrics.contentLength = document.body?.innerText?.length || document.body?.textContent?.length || 0;
       }
     }
 
@@ -202,11 +231,24 @@
 
   // ==================== 执行 ====================
 
+  // 空闲时执行：避免在重型页面阻塞首屏交互；不支持 requestIdleCallback 时回退 setTimeout
+  function runWhenIdle(fn, timeout = 3000) {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(fn, { timeout });
+    } else {
+      setTimeout(fn, 300);
+    }
+  }
+
+  function triggerAnalyzePage() {
+    runWhenIdle(analyzePage, 3000);
+  }
+
   // 页面完全加载后分析
   if (document.readyState === 'complete') {
-    analyzePage();
+    triggerAnalyzePage();
   } else {
-    window.addEventListener('load', analyzePage);
+    window.addEventListener('load', triggerAnalyzePage);
   }
 
   // SPA 页面：监听 URL 变化（History API），替代全量 MutationObserver
@@ -217,8 +259,8 @@
       lastUrl = location.href;
       // 重置阅读深度指标
       resetTraceMetrics();
-      // 延迟执行，等待新页面渲染
-      setTimeout(analyzePage, 2000);
+      // 延迟执行，等待新页面渲染（空闲调度，避免阻塞 SPA 路由）
+      setTimeout(() => runWhenIdle(analyzePage, 3000), 2000);
     }
   }
 
@@ -240,7 +282,11 @@
   } catch (e) { /* 某些沙箱环境可能禁用 history patch */ }
 
   // 兜底轮询：少数框架不触发 popstate / 不走 history API，每 1s 检查一次（开销极小）
-  setInterval(onUrlChanged, 1000);
+  // 页面隐藏时跳过，避免后台标签无谓轮询
+  setInterval(() => {
+    if (document.visibilityState === 'hidden') return;
+    onUrlChanged();
+  }, 1000);
 
   // ==================== 新增：阅读深度采集器 ====================
 
@@ -285,6 +331,10 @@
     if (request.type === 'resetReadingMetrics') {
       resetTraceMetrics();
       sendResponse({ success: true });
+      return true;
+    }
+    if (request.type === 'isMediaPlaying') {
+      sendResponse({ playing: isMediaPlaying() });
       return true;
     }
   });
@@ -340,11 +390,31 @@
 
   // ==================== 新增：灵感捕手 ====================
 
+  // 判断当前选中的文本是否来自敏感字段（密码框、输入框、文本域），
+  // 这类复制可能含密码/Token，不应被灵感捕手持久化。
+  function isSensitiveCopy() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = (el.tagName || '').toLowerCase();
+    if (tag === 'input') {
+      const type = (el.getAttribute('type') || 'text').toLowerCase();
+      // 密码、隐藏、各类凭证输入一律视为敏感
+      return type === 'password' || type === 'hidden' || type === 'pin' || type === 'otp' || type === 'search' || type === 'email' || type === 'tel' || type === 'url';
+    }
+    if (tag === 'textarea') return true;
+    // contenteditable 区域（如富文本编辑器、网页版输入框）也跳过，常含草稿/凭证
+    if (el.isContentEditable) return true;
+    return false;
+  }
+
   document.addEventListener('copy', async () => {
     try {
       if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || !chrome.runtime || !chrome.runtime.id) {
         return;
       }
+
+      // 敏感字段复制一律忽略（隐私：不持久化密码/Token）
+      if (isSensitiveCopy()) return;
 
       const result = await chrome.storage.local.get(['captureSnippets']);
       if (result.captureSnippets !== true) {

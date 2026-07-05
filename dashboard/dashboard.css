@@ -5628,55 +5628,55 @@ body {
   font-weight: 600;
 }
 
-/* 色板 —— 圆角方块，选中态用色块自身颜色的双层描边 */
+/* 色板 —— 紧凑圆形色点：大幅降低单块色彩面积与视觉噪声（暗黑模式下尤为克制）。
+   保留全部 12 色，避免现有分类颜色在编辑时丢失选中态。 */
 .color-palette {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 2px;
 }
 
 .color-swatch {
   position: relative;
-  aspect-ratio: 1 / 1;
-  width: 100%;
-  border-radius: 11px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
   cursor: pointer;
-  border: 1px solid rgba(0, 0, 0, 0.12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  border: none;
+  box-shadow: none;
   transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
               box-shadow 0.18s var(--motion-fast, ease);
 }
 
 .color-swatch:hover {
-  transform: translateY(-2px) scale(1.04);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transform: scale(1.18);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
 }
 
 .color-swatch.disabled {
   cursor: not-allowed;
-  opacity: 0.22;
-  filter: grayscale(0.4);
+  opacity: 0.28;
+  filter: grayscale(0.5);
 }
 
 .color-swatch.disabled:hover {
   transform: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  box-shadow: none;
 }
 
 .color-swatch.disabled::before {
   content: '';
   position: absolute;
-  inset: 14%;
+  inset: 12%;
   background: linear-gradient(45deg, transparent 47%, rgba(220, 38, 38, 0.9) 47%, rgba(220, 38, 38, 0.9) 53%, transparent 53%);
   border-radius: 4px;
 }
 
 .color-swatch.selected {
-  transform: scale(1.04);
+  transform: scale(1.12);
   box-shadow: 0 0 0 2px var(--color-bg-elevated),
-              0 0 0 4px currentColor,
-              0 6px 16px rgba(0, 0, 0, 0.22);
+              0 0 0 4px currentColor;
 }
 
 .color-swatch.selected::after {
@@ -5684,11 +5684,11 @@ body {
   position: absolute;
   inset: 0;
   display: block;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 13 9 17 19 7'/></svg>");
-  background-size: 58% 58%;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'><polyline points='5 13 9 17 19 7'/></svg>");
+  background-size: 56% 56%;
   background-position: center;
   background-repeat: no-repeat;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.4));
   pointer-events: none;
 }
 
@@ -6164,6 +6164,65 @@ body {
 .link:hover {
   color: var(--color-brand-hover);
   text-decoration: underline;
+}
+
+/* ==================== 设置页：单独显示优化 ==================== */
+/* 5 个模块内容量差异大（灵感仅 1 行、AI 为大表单），2 列网格必留空洞。
+   采用单列居中布局：消除高度差空白、天然适配各屏宽，是设置类页面通用范式。 */
+#view-settings .view-header,
+#view-settings .settings-groups {
+  width: 100%;
+  max-width: 760px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+#view-settings .settings-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+#view-settings .settings-card {
+  padding: var(--space-5) var(--space-5) var(--space-4);
+  border-radius: var(--radius-lg);
+}
+
+/* AI 配置表单：单列设置页内放开限宽，并在大屏排成双列以利用横向空间 */
+#view-settings .ai-config-form {
+  max-width: 100%;
+}
+
+@media (min-width: 640px) {
+  #view-settings .ai-config-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: var(--space-4);
+    row-gap: var(--space-4);
+    align-items: start;
+  }
+  /* 服务商、模型各占左列；API Key、Base URL 各占右列；操作按钮整行 */
+  #view-settings .ai-config-field:nth-child(1),
+  #view-settings .ai-config-field:nth-child(3) {
+    grid-column: 1;
+  }
+  #view-settings .ai-config-field:nth-child(2),
+  #view-settings .ai-config-field:nth-child(4) {
+    grid-column: 2;
+  }
+  #view-settings .ai-config-actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* 窄屏：减小内边距，保证小屏不拥挤 */
+@media (max-width: 599px) {
+  #view-settings .settings-card {
+    padding: var(--space-4) var(--space-4) var(--space-3);
+  }
+  #view-settings .ai-config-form {
+    grid-template-columns: 1fr; /* 单列回退 */
+  }
 }
 
 /* ==================== v1.4.0 响应式 ==================== */
