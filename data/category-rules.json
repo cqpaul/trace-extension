@@ -1,12 +1,9 @@
 {
   "categories": {
-    "工作": { "domains": ["notion.so", "office.com", "outlook.com", "teams.microsoft.com", "feishu.cn", "dingtalk.com"] },
-    "开发": { "domains": ["github.com", "stackoverflow.com", "developer.mozilla.org", "code.visualstudio.com", "npmjs.com"] },
-    "学习": { "domains": ["coursera.org", "udemy.com", "wikipedia.org", "zhuanlan.zhihu.com", "yuque.com"] },
-    "社交": { "domains": ["twitter.com", "weibo.com", "linkedin.com", "discord.com"] },
-    "娱乐": { "domains": ["youtube.com", "bilibili.com", "netflix.com", "spotify.com", "twitch.tv"] },
-    "购物": { "domains": ["taobao.com", "jd.com", "amazon.com", "pinduoduo.com"] },
-    "新闻": { "domains": ["36kr.com", "news.google.com", "bbc.com", "reuters.com"] },
+    "工作": { "domains": [] },
+    "学习": { "domains": [] },
+    "娱乐": { "domains": [] },
+    "新闻": { "domains": [] },
     "其他": { "domains": [] }
   },
 

@@ -1906,7 +1906,7 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🏷️ 域名管理 · 打造专属分类体系 <span class="guide-item-badge">新版</span></div>
-            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「⚠ 待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和 ↑↓ 拖拽排序。内置 8 个默认分类，开箱即用。<br><strong>小技巧：</strong>点击右上角「🤖 AI 分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
+            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「⚠ 待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和 ↑↓ 拖拽排序。默认提供工作、学习、娱乐、新闻 4 个分类与「其他」兜底，不预置任何域名，全部由你自行归类。<br><strong>小技巧：</strong>点击右上角「🤖 AI 分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🤖 AI 助手 · 配置一次，全模块通用 <span class="guide-item-badge">AI</span></div>
