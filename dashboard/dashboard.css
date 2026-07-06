@@ -468,6 +468,7 @@ body {
   border: 1px solid var(--color-border-subtle);
   border-radius: 14px;
   padding: 18px;
+  position: relative;
 }
 
 .stat-value {
@@ -476,6 +477,9 @@ body {
   font-weight: 300;
   color: var(--color-text-primary);
   margin-bottom: 4px;
+  font-family: var(--font-numeric);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 
 .stat-label {
@@ -506,6 +510,44 @@ body {
   color: var(--color-text-tertiary);
   margin-top: 4px;
   line-height: 1.3;
+}
+
+/* 指标对比趋势徽标（右上角，与昨日/上周对比） */
+.stat-trend {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 7px;
+  border-radius: var(--radius-sm);
+  line-height: 1;
+  white-space: nowrap;
+  z-index: 1;
+  font-variant-numeric: tabular-nums;
+}
+.stat-trend svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.stat-trend.up {
+  color: var(--color-success);
+  background: var(--color-success-subtle);
+}
+.stat-trend.down {
+  color: var(--color-danger);
+  background: var(--color-danger-subtle);
+}
+.stat-trend.flat {
+  color: var(--color-text-tertiary);
+  background: var(--color-bg-active);
+}
+.stat-trend.hidden {
+  display: none;
 }
 
 /* 弹窗内指标：6列紧凑一行 */
@@ -6334,3 +6376,161 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ========================================================================
+   视觉增强层 v1.5 — 氛围光晕 + 精致渐变 + 入场节奏
+   仅追加，不改写既有规则；全部使用 Token 变量，自动随主题与 reduced-motion 降级
+   ======================================================================== */
+
+/* ===== 背景氛围光晕（深色明显，浅色收敛）===== */
+body {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 0% 0%,
+      rgba(var(--theme-color-rgb, 59, 130, 246), 0.10), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 100% 100%,
+      rgba(var(--theme-color-rgb, 59, 130, 246), 0.07), transparent 55%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+[data-theme="light"] body {
+  background-image:
+    radial-gradient(ellipse 70% 50% at 0% 0%,
+      rgba(var(--theme-color-rgb, 59, 130, 246), 0.06), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 100% 100%,
+      rgba(var(--theme-color-rgb, 59, 130, 246), 0.045), transparent 55%);
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]):not([data-theme="light"]) body {
+    background-image:
+      radial-gradient(ellipse 70% 50% at 0% 0%,
+        rgba(var(--theme-color-rgb, 59, 130, 246), 0.06), transparent 55%),
+      radial-gradient(ellipse 60% 45% at 100% 100%,
+        rgba(var(--theme-color-rgb, 59, 130, 246), 0.045), transparent 55%);
+  }
+}
+
+/* ===== 侧边栏激活指示条 + 悬停微位移 ===== */
+.sidebar { position: relative; }
+.nav-item { position: relative; }
+.nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  width: 3px; height: 60%;
+  border-radius: var(--radius-full);
+  background: var(--theme-color, #3b82f6);
+  transform: translateY(-50%) scaleY(0);
+  transform-origin: center;
+  transition: transform var(--duration-normal) var(--ease-spring);
+}
+.nav-item.active::before { transform: translateY(-50%) scaleY(1); }
+.nav-item:hover { transform: translateX(2px); }
+.nav-item.active:hover { transform: translateX(0); }
+.nav-icon { transition: color var(--duration-fast) var(--ease-default); }
+.nav-item:hover .nav-icon,
+.nav-item.active .nav-icon { color: var(--theme-color-light, #60a5fa); }
+
+/* 品牌图标微光 */
+.brand-icon {
+  filter: drop-shadow(0 0 6px rgba(var(--theme-color-rgb, 59, 130, 246), 0.45));
+  transition: filter var(--duration-normal) var(--ease-default);
+}
+.sidebar-brand:hover .brand-icon {
+  filter: drop-shadow(0 0 10px rgba(var(--theme-color-rgb, 59, 130, 246), 0.65));
+}
+
+/* ===== 统计卡：顶部高光 + 悬停上浮 ===== */
+.stat-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--duration-normal) var(--ease-default),
+              box-shadow var(--duration-normal) var(--ease-default),
+              border-color var(--duration-normal) var(--ease-default);
+}
+.stat-card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 1px;
+  background: linear-gradient(90deg,
+    transparent,
+    rgba(var(--theme-color-rgb, 59, 130, 246), 0.55),
+    transparent);
+  opacity: 0.7;
+  transition: opacity var(--duration-normal) var(--ease-default);
+}
+.stat-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-md);
+}
+.stat-card:hover::before { opacity: 1; }
+/* 数字更醒目（弹窗内更具体规则不受影响）*/
+.stats-cards .stat-value {
+  font-weight: 500;
+  letter-spacing: -0.02em;
+}
+
+/* ===== 图表卡：悬停 + 标题强调条 ===== */
+.chart-card {
+  position: relative;
+  transition: transform var(--duration-normal) var(--ease-default),
+              border-color var(--duration-normal) var(--ease-default),
+              box-shadow var(--duration-normal) var(--ease-default);
+}
+.chart-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--color-border-default);
+  box-shadow: var(--shadow-sm);
+}
+.chart-card h3 {
+  position: relative;
+  padding-left: 12px;
+}
+.chart-card h3::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 50%;
+  width: 3px; height: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--theme-color, #3b82f6);
+  transform: translateY(-50%);
+}
+
+/* ===== 域名行：进度条 + 悬停左条 ===== */
+.domain-row,
+#week-domain-list .table-row:not(.table-header) {
+  position: relative;
+  overflow: hidden;
+}
+.domain-row::before,
+#week-domain-list .table-row:not(.table-header)::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--pct, 0%);
+  z-index: 0;
+  background: linear-gradient(90deg, var(--bar-color, transparent), transparent);
+  transition: width 0.7s var(--ease-out);
+}
+.table-row > span { position: relative; z-index: 1; }
+/* 悬停左侧品牌色条（::after 在 domain-row 已用于 › 箭头，故用 box-shadow 做左条）*/
+.domain-row:hover {
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.08);
+  box-shadow: inset 3px 0 0 var(--theme-color, #3b82f6);
+}
+
+/* ===== 入场节奏：统计卡逐个滑入，图表卡随后 ===== */
+@keyframes traceCardEnter {
+  from { opacity: 0; transform: translateY(14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.view-section.active .stats-cards .stat-card,
+.view-section.active .chart-card {
+  animation: traceCardEnter var(--duration-slow) var(--ease-out) backwards;
+}
+.view-section.active .stats-cards .stat-card:nth-child(1) { animation-delay: 40ms; }
+.view-section.active .stats-cards .stat-card:nth-child(2) { animation-delay: 80ms; }
+.view-section.active .stats-cards .stat-card:nth-child(3) { animation-delay: 120ms; }
+.view-section.active .stats-cards .stat-card:nth-child(4) { animation-delay: 160ms; }
+.view-section.active .chart-card { animation-delay: 200ms; }

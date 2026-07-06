@@ -67,9 +67,14 @@ a:focus-visible {
 .btn-primary {
   background: var(--color-brand);
   color: var(--color-brand-on);
+  position: relative;
 }
 .btn-primary:hover {
   background: var(--color-brand-hover);
+  box-shadow: 0 4px 14px rgba(59, 130, 246, 0.35);
+}
+[data-theme="light"] .btn-primary:hover {
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.30);
 }
 
 /* Secondary */

@@ -108,36 +108,62 @@
     });
   }
 
-  const CHART_OPTIONS_BASE = {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: {
-        labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 }
+  // 读取 CSS 变量的实际色值（Chart.js 需要色值而非 var()）
+  function cssVar(name, fallback = '') {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+
+  // 图表所在卡片的底色，用于堆叠分段 / 饼图切片之间的 2px 表面色间隙
+  function chartSurfaceColor() {
+    return cssVar('--color-bg-elevated', '#1a2742');
+  }
+
+  // 图表基础样式 —— 跟随主题令牌，深 / 浅色自适应
+  function getChartBaseOptions() {
+    const textSecondary = cssVar('--color-text-secondary', 'rgba(255,255,255,0.62)');
+    const textTertiary = cssVar('--color-text-tertiary', 'rgba(148,163,184,0.6)');
+    const borderSubtle = cssVar('--color-border-subtle', 'rgba(255,255,255,0.06)');
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: {
+          labels: {
+            color: textSecondary,
+            font: { size: 12 },
+            padding: 16,
+            boxWidth: 12,
+            boxHeight: 12,
+            usePointStyle: true
+          }
+        },
+        tooltip: {
+          backgroundColor: cssVar('--color-bg-surface', '#0f1729'),
+          titleColor: cssVar('--color-text-primary', '#fff'),
+          bodyColor: cssVar('--color-text-secondary', 'rgba(255,255,255,0.8)'),
+          borderColor: cssVar('--color-border-default', 'rgba(255,255,255,0.1)'),
+          borderWidth: 1,
+          padding: 10,
+          cornerRadius: 8,
+          boxPadding: 4,
+          displayColors: true
+        }
       },
-      tooltip: {
-        backgroundColor: 'rgba(15,23,42,0.95)',
-        titleColor: '#fff',
-        bodyColor: 'rgba(255,255,255,0.8)',
-        borderColor: 'rgba(255,255,255,0.1)',
-        borderWidth: 1,
-        padding: 10,
-        cornerRadius: 8
+      scales: {
+        x: {
+          ticks: { color: textTertiary, font: { size: 11 } },
+          grid: { color: borderSubtle },
+          border: { display: false }
+        },
+        y: {
+          ticks: { color: textTertiary, font: { size: 11 } },
+          grid: { color: borderSubtle },
+          border: { display: false }
+        }
       }
-    },
-    scales: {
-      x: {
-        ticks: { color: 'rgba(148,163,184,0.6)', font: { size: 11 } },
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        border: { display: false }
-      },
-      y: {
-        ticks: { color: 'rgba(148,163,184,0.6)', font: { size: 11 } },
-        grid: { color: 'rgba(255,255,255,0.04)' },
-        border: { display: false }
-      }
-    }
-  };
+    };
+  }
 
   // ==================== 状态 ====================
   let currentDate = new Date();
@@ -206,6 +232,54 @@
       if (progress < 1) requestAnimationFrame(update);
     }
     requestAnimationFrame(update);
+  }
+
+  // ==================== 指标对比趋势 ====================
+  /**
+   * 渲染指标对比趋势徽标
+   * @param {HTMLElement} el - 趋势徽标容器（.stat-trend）
+   * @param {number} current - 当前值
+   * @param {number} previous - 对比期值（昨日 / 上周）
+   * @param {boolean} isDuration - 是否为时长（毫秒），影响 title 中的绝对增减量展示
+   */
+  function setStatTrend(el, current, previous, isDuration = false) {
+    if (!el) return;
+    // 缺少对比基准或数据非法时隐藏
+    if (previous == null || isNaN(previous) || current == null || isNaN(current)) {
+      el.className = 'stat-trend hidden';
+      return;
+    }
+    const delta = current - previous;
+    // 当前与对比期均为 0 时无对比意义，隐藏
+    if (current === 0 && previous === 0) {
+      el.className = 'stat-trend hidden';
+      return;
+    }
+    let cls, iconName, text;
+    if (delta > 0) {
+      cls = 'up'; iconName = 'arrowUp';
+    } else if (delta < 0) {
+      cls = 'down'; iconName = 'arrowDown';
+    } else {
+      cls = 'flat'; iconName = null; text = '持平';
+    }
+    if (delta !== 0) {
+      if (previous === 0) {
+        // 对比期为 0 时百分比无意义，直接标注「新增」
+        text = '新增';
+      } else {
+        const pct = Math.round((delta / previous) * 100);
+        text = (pct > 0 ? '+' : '') + pct + '%';
+      }
+    }
+    // title 展示对比期与绝对增减量
+    const label = el.dataset.trend || '对比期';
+    const absTitle = isDuration ? formatDuration(Math.abs(delta)) : String(Math.abs(delta));
+    const sign = delta > 0 ? '+' : (delta < 0 ? '-' : '');
+    el.title = `${label} ${sign}${absTitle}`;
+    el.className = 'stat-trend ' + cls;
+    const iconHTML = iconName ? TraceIcons.iconHTML(iconName, 12) : '';
+    el.innerHTML = `${iconHTML}<span class="stat-trend-text">${text}</span>`;
   }
 
   function formatDateLabel(d) {
@@ -354,10 +428,14 @@
       dayCalendar.setDisplayText(dateStr);
     }
 
-    const [{ stats }, { sessions }] = await Promise.all([
+    // 同步拉取前一日数据用于对比
+    const prevDateStr = formatDate(addDays(new Date(dateStr), -1));
+    const [{ stats }, { sessions }, prevRes] = await Promise.all([
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
-      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 }),
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: prevDateStr })
     ]);
+    const prevStats = prevRes?.stats || {};
 
     currentDaySessions = sessions || [];
     currentDayTopDomains = stats?.topDomains || [];
@@ -367,6 +445,11 @@
       document.getElementById('day-domains').textContent = '0';
       document.getElementById('day-pages').textContent = '0';
       document.getElementById('day-top-cat').textContent = '-';
+      // 当日无数据时隐藏全部趋势徽标
+      ['day-total-trend', 'day-domains-trend', 'day-pages-trend'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = 'stat-trend hidden';
+      });
       destroyChart('day');
       document.getElementById('day-domain-list').innerHTML = '<div class="empty-tip">当日无数据</div>';
       return;
@@ -378,6 +461,11 @@
 
     const topCat = Object.entries(stats.categoryBreakdown || {}).sort((a, b) => b[1] - a[1])[0];
     document.getElementById('day-top-cat').textContent = topCat ? topCat[0] : '-';
+
+    // 渲染与昨日对比的趋势徽标
+    setStatTrend(document.getElementById('day-total-trend'), stats.totalDuration, prevStats.totalDuration, true);
+    setStatTrend(document.getElementById('day-domains-trend'), stats.domainCount || 0, prevStats.domainCount || 0, false);
+    setStatTrend(document.getElementById('day-pages-trend'), stats.pageCount || 0, prevStats.pageCount || 0, false);
 
     renderDayChart(currentDaySessions);
     renderDayDomainList(currentDayTopDomains);
@@ -403,7 +491,10 @@
       label: cat,
       data: hourlyByCat[cat],
       backgroundColor: getCategoryColor(cat),
-      borderRadius: 3,
+      borderColor: chartSurfaceColor(),
+      borderWidth: 2,
+      borderSkipped: false,
+      borderRadius: 2,
       barThickness: 'flex',
       maxBarThickness: 20
     }));
@@ -415,11 +506,11 @@
         datasets
       },
       options: {
-        ...CHART_OPTIONS_BASE,
+        ...getChartBaseOptions(),
         scales: {
-          ...CHART_OPTIONS_BASE.scales,
-          x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
-          y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+          ...getChartBaseOptions().scales,
+          x: { ...getChartBaseOptions().scales.x, stacked: true },
+          y: { ...getChartBaseOptions().scales.y, stacked: true, title: { display: true, text: '分钟', color: cssVar('--color-text-tertiary', 'rgba(148,163,184,0.5)') } }
         },
         plugins: {
           legend: {
@@ -436,7 +527,7 @@
             }
           },
           tooltip: {
-            ...CHART_OPTIONS_BASE.plugins.tooltip,
+            ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
               label: function(context) {
                 return context.dataset.label + ': ' + context.parsed.y + ' Min';
@@ -467,7 +558,7 @@
         const color = getCategoryColor(d.category || '其他');
         const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
         return `
-          <div class="table-row domain-row" data-domain="${d.domain}">
+          <div class="table-row domain-row" data-domain="${d.domain}" data-pct="${pct}" style="--pct:0%; --bar-color:${color}22;">
             <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
             <span class="table-cell-domain">${d.domain}</span>
             <span class="table-cell-duration">${formatDuration(d.duration)}</span>
@@ -483,6 +574,13 @@
         openDomainModal(row.dataset.domain, 'overview');
       });
     });
+
+    // 进度条展开动画：下一帧将 --pct 从 0 设为目标值，触发 CSS width 过渡
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      container.querySelectorAll('.domain-row[data-pct]').forEach(el => {
+        el.style.setProperty('--pct', el.dataset.pct + '%');
+      });
+    }));
   }
 
   // 域名详情弹窗
@@ -784,10 +882,19 @@
 
     const dates = [];
     for (let i = 0; i < 7; i++) dates.push(formatDate(addDays(start, i)));
+    // 上一周日期区间用于对比
+    const prevStart = addDays(start, -7);
+    const prevDates = [];
+    for (let i = 0; i < 7; i++) prevDates.push(formatDate(addDays(prevStart, i)));
 
-    const statsList = await Promise.all(dates.map(d =>
-      chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
-    ));
+    const [statsList, prevStatsList] = await Promise.all([
+      Promise.all(dates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+      )),
+      Promise.all(prevDates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+      ))
+    ]);
 
     // 计算统计卡片
     let totalDuration = 0;
@@ -811,6 +918,16 @@
       });
     });
 
+    // 聚合上一周对比数据
+    let prevTotalDuration = 0;
+    let prevActiveDays = 0;
+    prevStatsList.forEach(stats => {
+      if (!stats) return;
+      prevTotalDuration += stats.totalDuration || 0;
+      if (stats.totalDuration > 0) prevActiveDays++;
+    });
+    const prevAvgDuration = Math.round(prevTotalDuration / 7);
+
     const avgDuration = Math.round(totalDuration / 7);
     const topCat = Object.entries(allCategoryBreakdown).sort((a, b) => b[1] - a[1])[0];
 
@@ -818,6 +935,11 @@
     animateDuration(document.getElementById('week-avg'), avgDuration);
     animateNumber(document.getElementById('week-active-days'), activeDays, 800, '/7');
     document.getElementById('week-top-cat').textContent = topCat ? topCat[0] : '-';
+
+    // 渲染与上周对比的趋势徽标
+    setStatTrend(document.getElementById('week-total-trend'), totalDuration, prevTotalDuration, true);
+    setStatTrend(document.getElementById('week-avg-trend'), avgDuration, prevAvgDuration, true);
+    setStatTrend(document.getElementById('week-active-days-trend'), activeDays, prevActiveDays, false);
 
     currentWeekTopDomains = Object.entries(domainMap)
       .map(([domain, info]) => ({ domain, duration: info.duration, category: info.category }))
@@ -898,9 +1020,12 @@
       label: cat,
       data: dailyByCat[cat],
       backgroundColor: getCategoryColor(cat),
-      borderRadius: 4,
+      borderColor: chartSurfaceColor(),
+      borderWidth: 2,
+      borderSkipped: false,
+      borderRadius: 2,
       barThickness: 'flex',
-      maxBarThickness: 40
+      maxBarThickness: 24
     }));
 
     chartInstances.week = new Chart(canvas, {
@@ -910,7 +1035,7 @@
         datasets
       },
       options: {
-        ...CHART_OPTIONS_BASE,
+        ...getChartBaseOptions(),
         onClick: (evt, elements) => {
           if (elements.length > 0) {
             const idx = elements[0].index;
@@ -922,9 +1047,9 @@
           }
         },
         scales: {
-          ...CHART_OPTIONS_BASE.scales,
-          x: { ...CHART_OPTIONS_BASE.scales.x, stacked: true },
-          y: { ...CHART_OPTIONS_BASE.scales.y, stacked: true, title: { display: true, text: '分钟', color: 'rgba(148,163,184,0.5)' } }
+          ...getChartBaseOptions().scales,
+          x: { ...getChartBaseOptions().scales.x, stacked: true },
+          y: { ...getChartBaseOptions().scales.y, stacked: true, title: { display: true, text: '分钟', color: cssVar('--color-text-tertiary', 'rgba(148,163,184,0.5)') } }
         },
         plugins: {
           legend: {
@@ -941,7 +1066,7 @@
             }
           },
           tooltip: {
-            ...CHART_OPTIONS_BASE.plugins.tooltip,
+            ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
               label: function(context) {
                 return context.dataset.label + ': ' + context.parsed.y + ' Min';
@@ -975,7 +1100,8 @@
         datasets: [{
           data: entries.map(e => Math.round(e[1] / 60000)),
           backgroundColor: entries.map(e => getCategoryColor(e[0])),
-          borderWidth: 0,
+          borderColor: chartSurfaceColor(),
+          borderWidth: 2,
           hoverOffset: 8
         }]
       },
@@ -986,7 +1112,14 @@
         plugins: {
           legend: {
             position: 'right',
-            labels: { color: 'rgba(255,255,255,0.7)', font: { size: 12 }, padding: 16 },
+            labels: {
+              color: cssVar('--color-text-secondary', 'rgba(255,255,255,0.62)'),
+              font: { size: 12 },
+              padding: 16,
+              boxWidth: 12,
+              boxHeight: 12,
+              usePointStyle: true
+            },
             onClick: (evt, legendItem, legend) => {
               const now = Date.now();
               const isDoubleClick = (now - lastWeekLegendClickTime < 300);
@@ -1000,6 +1133,15 @@
             }
           },
           tooltip: {
+            backgroundColor: cssVar('--color-bg-surface', '#0f1729'),
+            titleColor: cssVar('--color-text-primary', '#fff'),
+            bodyColor: cssVar('--color-text-secondary', 'rgba(255,255,255,0.8)'),
+            borderColor: cssVar('--color-border-default', 'rgba(255,255,255,0.1)'),
+            borderWidth: 1,
+            padding: 10,
+            cornerRadius: 8,
+            boxPadding: 4,
+            displayColors: true,
             callbacks: {
               label: (ctx) => `${ctx.label}: ${ctx.parsed} Min`
             }
@@ -1030,7 +1172,7 @@
         const color = getCategoryColor(d.category || '其他');
         const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
         return `
-          <div class="table-row">
+          <div class="table-row" data-pct="${pct}" style="--pct:0%; --bar-color:${color}22;">
             <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
             <span class="table-cell-domain">${d.domain}</span>
             <span class="table-cell-duration">${formatDuration(d.duration)}</span>
@@ -1040,6 +1182,13 @@
         `;
       }).join('')}
     `;
+
+    // 进度条展开动画：下一帧将 --pct 从 0 设为目标值，触发 CSS width 过渡
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      container.querySelectorAll('.table-row[data-pct]').forEach(el => {
+        el.style.setProperty('--pct', el.dataset.pct + '%');
+      });
+    }));
   }
 
   // ==================== 域名详情 ====================
