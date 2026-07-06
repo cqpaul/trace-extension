@@ -96,13 +96,19 @@
   --color-text-disabled:  #cbd5e1;
   --color-text-inverse:   #ffffff;
 
-  /* ===== 主题色（浅色下略深）===== */
-  --color-brand:          #2563eb;
-  --color-brand-hover:    #1d4ed8;
-  --color-brand-active:   #1e40af;
-  --color-brand-light:    #3b82f6;
-  --color-brand-subtle:   rgba(37, 99, 235, 0.08);
+  /* ===== 主题色（浅色下用深黄/琥珀，确保黄字与图标在白底清晰）===== */
+  --color-brand:          #C99700;
+  --color-brand-hover:    #B8860B;
+  --color-brand-active:   #A67500;
+  --color-brand-light:    #E6B845;
+  --color-brand-subtle:   rgba(201, 151, 0, 0.12);
   --color-brand-on:       #ffffff;
+
+  /* 主题色动态变量（浅色适配，供 rgba(var(--theme-color-rgb)) 使用）*/
+  --theme-color:          #C99700;
+  --theme-color-rgb:      201, 151, 0;
+  --theme-color-light:    #E6B845;
+  --theme-color-dark:     #A67500;
 
   /* ===== 语义色（浅色下略深）===== */
   --color-success:        #16a34a;
@@ -158,12 +164,17 @@
     --color-text-disabled:  #cbd5e1;
     --color-text-inverse:   #ffffff;
 
-    --color-brand:          #2563eb;
-    --color-brand-hover:    #1d4ed8;
-    --color-brand-active:   #1e40af;
-    --color-brand-light:    #3b82f6;
-    --color-brand-subtle:   rgba(37, 99, 235, 0.08);
+    --color-brand:          #C99700;
+    --color-brand-hover:    #B8860B;
+    --color-brand-active:   #A67500;
+    --color-brand-light:    #E6B845;
+    --color-brand-subtle:   rgba(201, 151, 0, 0.12);
     --color-brand-on:       #ffffff;
+
+    --theme-color:          #C99700;
+    --theme-color-rgb:      201, 151, 0;
+    --theme-color-light:    #E6B845;
+    --theme-color-dark:     #A67500;
 
     --color-success:        #16a34a;
     --color-success-subtle: rgba(22, 163, 74, 0.08);

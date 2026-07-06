@@ -5454,6 +5454,61 @@ body {
   gap: 2px;
 }
 
+/* 域名列表分页 */
+.domain-pagination {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 4px 4px 0;
+  font-size: 12px;
+  color: var(--color-text-tertiary);
+}
+.domain-pagination:empty { display: none; }
+.domain-pagination .page-info {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.domain-pagination .page-spacer { flex: 1; }
+.domain-pagination .page-num {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.domain-pagination .page-btn {
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-default),
+              border-color var(--duration-fast) var(--ease-default),
+              color var(--duration-fast) var(--ease-default);
+}
+.domain-pagination .page-btn:hover:not(:disabled) {
+  border-color: var(--color-border-default);
+  color: var(--color-text-primary);
+  background: var(--color-bg-hover);
+}
+.domain-pagination .page-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.domain-pagination .page-size-select {
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+  outline: none;
+}
+.domain-pagination .page-size-select:focus {
+  border-color: var(--color-brand);
+}
+
 .domain-list .domain-row {
   display: grid;
   grid-template-columns: 20px 24px minmax(0, 1fr) 58px 128px auto;

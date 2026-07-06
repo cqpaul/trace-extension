@@ -94,13 +94,21 @@
 
   function applyThemeColor(color) {
     const root = document.documentElement;
-    root.style.setProperty('--theme-color', color);
-    root.style.setProperty('--color-brand', color);
-    // 同步 rgb 与按钮文字色（亮色主题用深字，暗色用白字）
+    const isLight = root.getAttribute('data-theme') === 'light';
+    // 浅色主题下品牌色调暗一档，黄字/图标在白底才清晰
     const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(color || '');
-    if (m) {
-      const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+    let effective = color;
+    if (m && isLight) {
+      const dim = v => Math.max(0, v - 70).toString(16).padStart(2, '0');
+      effective = '#' + dim(parseInt(m[1], 16)) + dim(parseInt(m[2], 16)) + dim(parseInt(m[3], 16));
+    }
+    root.style.setProperty('--theme-color', effective);
+    root.style.setProperty('--color-brand', effective);
+    const em = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(effective || '');
+    if (em) {
+      const r = parseInt(em[1], 16), g = parseInt(em[2], 16), b = parseInt(em[3], 16);
       root.style.setProperty('--theme-color-rgb', `${r}, ${g}, ${b}`);
+      root.style.setProperty('--color-brand-subtle', `rgba(${r}, ${g}, ${b}, 0.14)`);
       const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
       root.style.setProperty('--color-brand-on', lum > 0.6 ? '#121212' : '#FFFFFF');
     }

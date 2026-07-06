@@ -88,16 +88,22 @@
     return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
   }
 
+  let currentThemeColor = '#FFE600';
+
   function applyThemeColor(color) {
     const root = document.documentElement;
-    root.style.setProperty('--theme-color', color);
-    root.style.setProperty('--color-brand', color);
-    root.style.setProperty('--theme-color-light', adjustColor(color, 40));
-    root.style.setProperty('--theme-color-dark', adjustColor(color, -30));
-    root.style.setProperty('--theme-color-rgb', hexToRgb(color));
+    const isLight = root.getAttribute('data-theme') === 'light';
+    // 浅色主题下品牌色调暗一档：黄字/图标在白底才清晰，按钮底用深黄 + 白字
+    const effective = isLight ? adjustColor(color, -70) : color;
+    root.style.setProperty('--theme-color', effective);
+    root.style.setProperty('--color-brand', effective);
+    root.style.setProperty('--theme-color-light', adjustColor(effective, 40));
+    root.style.setProperty('--theme-color-dark', adjustColor(effective, -30));
+    root.style.setProperty('--theme-color-rgb', hexToRgb(effective));
+    root.style.setProperty('--color-brand-subtle', `rgba(${hexToRgb(effective)}, 0.14)`);
     // 按亮度决定主题色底上的文字色：亮色（如安永黄）用深字，暗色用白字
     try {
-      const rgb = hexToRgb(color).split(',').map(s => parseInt(s.trim(), 10));
+      const rgb = hexToRgb(effective).split(',').map(s => parseInt(s.trim(), 10));
       const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
       root.style.setProperty('--color-brand-on', lum > 0.6 ? '#121212' : '#FFFFFF');
     } catch (e) {
@@ -110,6 +116,7 @@
       const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
       // 默认安永黄 #FFE600（极客暗色核心高亮色）
       const color = themeColor || '#FFE600';
+      currentThemeColor = color;
       applyThemeColor(color);
       return color;
     } catch (err) {
@@ -117,6 +124,10 @@
       return '#FFE600';
     }
   }
+
+  // 主题模式切换时重新应用品牌色（浅色/深色需不同调暗档位）
+  new MutationObserver(() => applyThemeColor(currentThemeColor))
+    .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
   // 同步主题色预设的选中态（按当前主题色高亮对应色块）
   function syncThemePresetActive(color) {
@@ -2077,6 +2088,8 @@
   let currentSitesDomains = [];
   let currentSitesDate = formatDate(new Date());
   let filterUncategorizedOnly = false;
+  let currentSitesPage = 1;
+  let currentSitesPageSize = 20;
   let categoryPickerEl = null;
   let draggedCatName = null; // 拖拽排序中的源分类名
 
@@ -2191,6 +2204,7 @@
           filterUncategorizedOnly = false;
         }
         container.querySelectorAll('.cat-filter-item').forEach(b => b.classList.toggle('active', b === btn));
+        currentSitesPage = 1;
         renderDomainCategorization();
       });
     });
@@ -2306,15 +2320,23 @@
 
     if (!domains.length) {
       container.innerHTML = '<div class="domain-cat-empty">无匹配域名</div>';
+      renderDomainPagination(0, 0, 0, 1);
       updateBatchToolbar();
       return;
     }
 
     const categories = currentCategoryRules.categories || {};
     const catNames = Object.keys(categories);
-    const maxDur = domains.length ? Math.max(...domains.map(d => d.duration || 0)) : 0;
+    const maxDur = Math.max(...domains.map(d => d.duration || 0));
 
-    container.innerHTML = domains.map(d => {
+    // 分页截取
+    const total = domains.length;
+    const totalPages = Math.max(1, Math.ceil(total / currentSitesPageSize));
+    if (currentSitesPage > totalPages) currentSitesPage = 1;
+    const startIdx = (currentSitesPage - 1) * currentSitesPageSize;
+    const pageDomains = domains.slice(startIdx, startIdx + currentSitesPageSize);
+
+    container.innerHTML = pageDomains.map(d => {
       const cat = d.category || '其他';
       const isUncategorized = cat === '其他';
       const color = getCategoryColor(cat);
@@ -2342,6 +2364,8 @@
       `;
     }).join('');
 
+    renderDomainPagination(startIdx + 1, startIdx + pageDomains.length, total, totalPages);
+
     container.querySelectorAll('.domain-cat-name').forEach(el => {
       el.addEventListener('click', () => {
         const domain = el.dataset.domain;
@@ -2364,6 +2388,36 @@
     });
 
     updateBatchToolbar();
+  }
+
+  /** 渲染域名列表分页控件 */
+  function renderDomainPagination(from, to, total, totalPages) {
+    const wrap = document.getElementById('domain-cat-pagination');
+    if (!wrap) return;
+    if (total === 0) { wrap.innerHTML = ''; return; }
+    const sizes = [20, 50, 100];
+    const sizeOptions = sizes.map(s => `<option value="${s}" ${s === currentSitesPageSize ? 'selected' : ''}>${s} / 页</option>`).join('');
+    wrap.innerHTML = `
+      <span class="page-info">第 ${from}-${to} 条 · 共 ${total} 条</span>
+      <span class="page-spacer"></span>
+      <button class="page-btn" data-act="prev" ${currentSitesPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <span class="page-num">第 ${currentSitesPage} / ${totalPages} 页</span>
+      <button class="page-btn" data-act="next" ${currentSitesPage >= totalPages ? 'disabled' : ''}>下一页</button>
+      <select class="page-size-select" title="每页显示">${sizeOptions}</select>
+    `;
+    wrap.querySelectorAll('.page-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        if (b.dataset.act === 'prev' && currentSitesPage > 1) currentSitesPage--;
+        else if (b.dataset.act === 'next' && currentSitesPage < totalPages) currentSitesPage++;
+        renderDomainCategorization();
+      });
+    });
+    const sizeSel = wrap.querySelector('.page-size-select');
+    if (sizeSel) sizeSel.addEventListener('change', e => {
+      currentSitesPageSize = parseInt(e.target.value, 10) || 20;
+      currentSitesPage = 1;
+      renderDomainCategorization();
+    });
   }
 
   /** 分类选择器浮层 */
@@ -3183,7 +3237,7 @@
 
   const searchInput = document.getElementById('domain-cat-search-input');
   if (searchInput) {
-    searchInput.addEventListener('input', () => renderDomainCategorization());
+    searchInput.addEventListener('input', () => { currentSitesPage = 1; renderDomainCategorization(); });
   }
 
   const batchAssignBtn = document.getElementById('batch-assign');
