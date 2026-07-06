@@ -612,11 +612,13 @@ async function updateDailyStats(session) {
       const existing = stats.topDomains.find(d => d.domain === session.domain);
       if (existing) {
         existing.duration += session.duration;
+        existing.visits = (existing.visits || 0) + 1;
         existing.category = normalizeCategory(session.category) || existing.category;
       } else {
         stats.topDomains.push({
           domain: session.domain,
           duration: session.duration,
+          visits: 1,
           category: normalizeCategory(session.category)
         });
         stats.domainCount = stats.topDomains.length;
@@ -689,7 +691,9 @@ async function recalculateDailyStats(date) {
     const cat = normalizeCategory(s.category);
     stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + s.duration;
 
-    domainMap[s.domain] = (domainMap[s.domain] || 0) + s.duration;
+    domainMap[s.domain] = domainMap[s.domain] || { duration: 0, visits: 0 };
+    domainMap[s.domain].duration += s.duration;
+    domainMap[s.domain].visits += 1;
 
     const hour = new Date(s.startTime).getHours();
     stats.hourlyDistribution[hour] = (stats.hourlyDistribution[hour] || 0) + Math.round(s.duration / 1000);
@@ -697,11 +701,12 @@ async function recalculateDailyStats(date) {
 
   stats.domainCount = domainSet.size;
   stats.topDomains = Object.entries(domainMap)
-    .map(([domain, duration]) => {
+    .map(([domain, v]) => {
       const representative = sessions.find(s => s.domain === domain && s.duration > 0);
       return {
         domain,
-        duration,
+        duration: v.duration,
+        visits: v.visits,
         category: representative ? normalizeCategory(representative.category) : '其他'
       };
     })

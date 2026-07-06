@@ -96,6 +96,14 @@
     const root = document.documentElement;
     root.style.setProperty('--theme-color', color);
     root.style.setProperty('--color-brand', color);
+    // 同步 rgb 与按钮文字色（亮色主题用深字，暗色用白字）
+    const m = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(color || '');
+    if (m) {
+      const r = parseInt(m[1], 16), g = parseInt(m[2], 16), b = parseInt(m[3], 16);
+      root.style.setProperty('--theme-color-rgb', `${r}, ${g}, ${b}`);
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      root.style.setProperty('--color-brand-on', lum > 0.6 ? '#121212' : '#FFFFFF');
+    }
   }
 
   // ==================== 渲染函数 ====================

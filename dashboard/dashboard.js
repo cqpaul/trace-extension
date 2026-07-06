@@ -56,9 +56,28 @@
     return cat;
   }
 
+  // 按域名查最新分类规则（精确 / 后缀匹配），用于同步历史碎片的分类
+  function getDomainCategory(domain) {
+    if (!domain) return null;
+    const cats = currentCategoryRules.categories || {};
+    for (const [cat, rule] of Object.entries(cats)) {
+      const domains = rule?.domains || [];
+      for (const d of domains) {
+        if (!d) continue;
+        if (d === domain) return cat;
+        if (d.startsWith('.') && domain.endsWith(d)) return cat;
+        if (d.startsWith('*.')) {
+          const s = d.slice(2);
+          if (domain === s || domain.endsWith('.' + s)) return cat;
+        }
+      }
+    }
+    return null;
+  }
+
   function hexToRgb(hex) {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-    return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '59, 130, 246';
+    return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '255, 230, 0';
   }
 
   function adjustColor(hex, amount) {
@@ -76,18 +95,36 @@
     root.style.setProperty('--theme-color-light', adjustColor(color, 40));
     root.style.setProperty('--theme-color-dark', adjustColor(color, -30));
     root.style.setProperty('--theme-color-rgb', hexToRgb(color));
+    // 按亮度决定主题色底上的文字色：亮色（如安永黄）用深字，暗色用白字
+    try {
+      const rgb = hexToRgb(color).split(',').map(s => parseInt(s.trim(), 10));
+      const lum = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+      root.style.setProperty('--color-brand-on', lum > 0.6 ? '#121212' : '#FFFFFF');
+    } catch (e) {
+      root.style.setProperty('--color-brand-on', '#121212');
+    }
   }
 
   async function loadThemeColor() {
     try {
       const { value: themeColor } = await chrome.runtime.sendMessage({ type: 'getSetting', key: 'themeColor' });
-      const color = themeColor || '#3b82f6';
+      // 默认安永黄 #FFE600（极客暗色核心高亮色）
+      const color = themeColor || '#FFE600';
       applyThemeColor(color);
       return color;
     } catch (err) {
       console.error('[Trace Dashboard] Load theme color failed:', err);
-      return '#3b82f6';
+      return '#FFE600';
     }
+  }
+
+  // 同步主题色预设的选中态（按当前主题色高亮对应色块）
+  function syncThemePresetActive(color) {
+    const c = (color || '').toLowerCase();
+    document.querySelectorAll('.theme-preset').forEach(b => {
+      const bc = (b.dataset.color || '').toLowerCase();
+      b.classList.toggle('active', bc === c);
+    });
   }
 
   let aiEnabled = false;
@@ -236,6 +273,21 @@
 
   // ==================== 指标对比趋势 ====================
   /**
+   * 渲染「主要分类 / 最活跃分类」卡片：分类色点 + 名称
+   * @param {HTMLElement} el - stat-value 容器
+   * @param {[string, number]|null} topCatEntry - [分类名, 时长(ms)]，无数据时传 null
+   */
+  function renderTopCatCard(el, topCatEntry) {
+    if (!el) return;
+    if (!topCatEntry) { el.textContent = '-'; return; }
+    const catName = topCatEntry[0];
+    const color = getCategoryColor(catName);
+    el.innerHTML =
+      `<span class="top-cat-dot" style="background:${color}"></span>` +
+      `<span class="top-cat-name">${catName}</span>`;
+  }
+
+  /**
    * 渲染指标对比趋势徽标
    * @param {HTMLElement} el - 趋势徽标容器（.stat-trend）
    * @param {number} current - 当前值
@@ -272,11 +324,14 @@
         text = (pct > 0 ? '+' : '') + pct + '%';
       }
     }
-    // title 展示对比期与绝对增减量
+    // 自定义 tooltip 展示对比期与绝对增减量（替代原生 title，样式与指标提示统一）
     const label = el.dataset.trend || '对比期';
     const absTitle = isDuration ? formatDuration(Math.abs(delta)) : String(Math.abs(delta));
     const sign = delta > 0 ? '+' : (delta < 0 ? '-' : '');
-    el.title = `${label} ${sign}${absTitle}`;
+    const trendTipText = delta === 0 ? `${label} 持平` : `${label} ${sign}${absTitle}`;
+    el.removeAttribute('title');
+    el.dataset.tooltip = trendTipText;
+    el.setAttribute('aria-label', trendTipText);
     el.className = 'stat-trend ' + cls;
     const iconHTML = iconName ? TraceIcons.iconHTML(iconName, 12) : '';
     el.innerHTML = `${iconHTML}<span class="stat-trend-text">${text}</span>`;
@@ -451,6 +506,8 @@
         if (el) el.className = 'stat-trend hidden';
       });
       destroyChart('day');
+      const sumEl = document.getElementById('day-chart-summary');
+      if (sumEl) sumEl.textContent = '';
       document.getElementById('day-domain-list').innerHTML = '<div class="empty-tip">当日无数据</div>';
       return;
     }
@@ -460,32 +517,49 @@
     animateNumber(document.getElementById('day-pages'), stats.pageCount || 0);
 
     const topCat = Object.entries(stats.categoryBreakdown || {}).sort((a, b) => b[1] - a[1])[0];
-    document.getElementById('day-top-cat').textContent = topCat ? topCat[0] : '-';
+    renderTopCatCard(document.getElementById('day-top-cat'), topCat);
 
     // 渲染与昨日对比的趋势徽标
     setStatTrend(document.getElementById('day-total-trend'), stats.totalDuration, prevStats.totalDuration, true);
     setStatTrend(document.getElementById('day-domains-trend'), stats.domainCount || 0, prevStats.domainCount || 0, false);
     setStatTrend(document.getElementById('day-pages-trend'), stats.pageCount || 0, prevStats.pageCount || 0, false);
 
-    renderDayChart(currentDaySessions);
+    renderDayChart(currentDaySessions, stats.totalDuration);
     renderDayDomainList(currentDayTopDomains);
   }
 
   let lastLegendClickTime = 0;
 
-  function renderDayChart(sessions) {
+  function renderDayChart(sessions, totalDurationMs) {
     destroyChart('day');
     const canvas = document.getElementById('day-chart');
     if (!canvas) return;
 
     const hourlyByCat = {};
     (sessions || []).forEach(s => {
+      // 与后台 stats 口径对齐：排除零/负时长会话
+      if (!s.duration || s.duration <= 0) return;
       const h = new Date(s.startTime).getHours();
       const cat = normalizeCategory(s.category);
-      const mins = Math.round((s.duration || 0) / 60000);
+      const mins = Math.round(s.duration / 60000);
       if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
       hourlyByCat[cat][h] += mins;
     });
+
+    // 概览摘要：峰值时段（活跃时长与「当日总时长」卡片重复，此处不再展示）
+    const hourlyTotal = new Array(24).fill(0);
+    Object.values(hourlyByCat).forEach(arr => arr.forEach((v, h) => { hourlyTotal[h] += v; }));
+    const peakH = hourlyTotal.indexOf(Math.max(...hourlyTotal));
+    const hasData = hourlyTotal.some(v => v > 0);
+    const summaryEl = document.getElementById('day-chart-summary');
+    if (summaryEl) {
+      if (hasData && peakH >= 0) {
+        summaryEl.innerHTML =
+          `<span class="chart-summary-item">峰值时段 <strong>${String(peakH).padStart(2, '0')}:00</strong></span>`;
+      } else {
+        summaryEl.textContent = '';
+      }
+    }
 
     const datasets = Object.keys(hourlyByCat).filter(c => hourlyByCat[c].some(v => v > 0)).map(cat => ({
       label: cat,
@@ -551,18 +625,25 @@
         <span class="table-cell-rank">排名</span>
         <span class="table-cell-domain">域名</span>
         <span class="table-cell-duration">时长</span>
-        <span class="table-cell-duration">占比</span>
+        <span class="table-cell-bar">占比</span>
+        <span class="table-cell-visits">访问</span>
         <span class="table-cell-cat">分类</span>
       </div>
       ${topDomains.map((d, i) => {
         const color = getCategoryColor(d.category || '其他');
-        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
+        const pct = total > 0 ? (d.duration / total) * 100 : 0;
+        const pctStr = pct.toFixed(pct < 10 ? 1 : 0);
+        const visits = (d.visits != null && d.visits > 0) ? d.visits : '-';
         return `
-          <div class="table-row domain-row" data-domain="${d.domain}" data-pct="${pct}" style="--pct:0%; --bar-color:${color}22;">
+          <div class="table-row domain-row" data-domain="${d.domain}" data-pct="${Math.round(pct)}" data-visits="${d.visits || 0}" data-duration="${d.duration || 0}" style="--pct:0%; --bar-color:${color}22;">
             <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
             <span class="table-cell-domain">${d.domain}</span>
             <span class="table-cell-duration">${formatDuration(d.duration)}</span>
-            <span class="table-cell-duration">${pct}%</span>
+            <span class="table-cell-bar">
+              <span class="bar-track"><span class="bar-fill" style="width:0%; background:${color}"></span></span>
+              <span class="bar-label">${pctStr}%</span>
+            </span>
+            <span class="table-cell-visits">${visits}</span>
             <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
           </div>
         `;
@@ -571,24 +652,32 @@
 
     container.querySelectorAll('.domain-row').forEach(row => {
       row.addEventListener('click', () => {
-        openDomainModal(row.dataset.domain, 'overview');
+        // 复用排行行的 visits/duration，保证与「访问次数」展示完全一致
+        openDomainModal(row.dataset.domain, 'overview', {
+          visits: parseInt(row.dataset.visits, 10) || 0,
+          duration: parseInt(row.dataset.duration, 10) || 0
+        });
       });
     });
 
-    // 进度条展开动画：下一帧将 --pct 从 0 设为目标值，触发 CSS width 过渡
+    // 进度条展开动画：下一帧将 --pct 与 bar-fill width 设为目标值，触发过渡
     requestAnimationFrame(() => requestAnimationFrame(() => {
       container.querySelectorAll('.domain-row[data-pct]').forEach(el => {
         el.style.setProperty('--pct', el.dataset.pct + '%');
+      });
+      container.querySelectorAll('.bar-fill').forEach(el => {
+        const row = el.closest('.domain-row');
+        if (row) el.style.width = row.dataset.pct + '%';
       });
     }));
   }
 
   // 域名详情弹窗
-  function openDomainModal(domain, context = 'overview') {
+  function openDomainModal(domain, context = 'overview', opts = {}) {
     const overlay = document.getElementById('domain-modal-overlay');
     document.getElementById('domain-modal-title').textContent = '域名详情 · ' + domain;
     overlay.classList.remove('hidden');
-    renderDomainModal(domain, context);
+    renderDomainModal(domain, context, opts);
   }
 
   function closeDomainModal() {
@@ -613,7 +702,7 @@
     if (chartTitle) chartTitle.textContent = scope === '今日' ? '今日24小时活跃趋势' : '近30日访问趋势';
   }
 
-  async function renderDomainModal(domain, context = 'overview') {
+  async function renderDomainModal(domain, context = 'overview', opts = {}) {
     if (context === 'sites') {
       // 域名管理页面：近30日数据
       const { history, totalDuration, totalVisits, sessions } = await chrome.runtime.sendMessage({ type: 'getDomainHistory', domain, days: 30 });
@@ -653,14 +742,22 @@
       const dateStr = (dayCalendar ? dayCalendar.selectedDate : null) || formatDate(new Date());
       const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 2000 });
       const filtered = (sessions || []).filter(s => matchDomain(s.domain, domain)).sort((a, b) => b.startTime - a.startTime);
-      if (filtered.length === 0) return;
+      if (filtered.length === 0 && !(opts.visits > 0)) return;
 
-      const totalMs = filtered.reduce((s, x) => s + (x.duration || 0), 0);
-      const avgMs = totalMs / filtered.length;
+      // visits / totalMs 优先复用排行传入的值，确保与「访问次数」展示一致；
+      // 缺失时才回退到 sessions 重算（含 duration>0 过滤，与后台 stats 口径对齐）
+      const validFiltered = filtered.filter(s => (s.duration || 0) > 0);
+      const totalMs = (opts.duration && opts.duration > 0)
+        ? opts.duration
+        : validFiltered.reduce((s, x) => s + (x.duration || 0), 0);
+      const visits = (opts.visits && opts.visits > 0)
+        ? opts.visits
+        : validFiltered.length;
+      const avgMs = visits > 0 ? totalMs / visits : 0;
 
       updateDomainModalLabels('今日');
       animateDuration(document.getElementById('domain-modal-total'), totalMs);
-      animateNumber(document.getElementById('domain-modal-visits'), filtered.length);
+      animateNumber(document.getElementById('domain-modal-visits'), visits);
       animateDuration(document.getElementById('domain-modal-avg'), avgMs);
 
       const depthSessions = filtered.filter(s => (s.maxScrollDepth || 0) > 0);
@@ -700,8 +797,8 @@
     });
     const data = history.map(h => Math.round((h.duration || 0) / 60000));
 
-    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#3b82f6';
-    const themeRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '59,130,246';
+    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#FFE600';
+    const themeRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '255,230,0';
 
     chartInstances.domainModal = new Chart(canvas, {
       type: 'line',
@@ -753,8 +850,8 @@
     const labels = byHour.map((_, i) => `${String(i).padStart(2, '0')}:00`);
     const data = byHour.map(ms => Math.round(ms / 60000));
 
-    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#3b82f6';
-    const themeRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '59,130,246';
+    const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#FFE600';
+    const themeRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '255,230,0';
 
     chartInstances.domainModal = new Chart(canvas, {
       type: 'line',
@@ -831,10 +928,12 @@
     const filtered = currentDaySessions.filter(s => (s.category || '其他') === cat);
     const domainMap = {};
     filtered.forEach(s => {
-      domainMap[s.domain] = (domainMap[s.domain] || 0) + (s.duration || 0);
+      if (!domainMap[s.domain]) domainMap[s.domain] = { duration: 0, visits: 0 };
+      domainMap[s.domain].duration += (s.duration || 0);
+      domainMap[s.domain].visits += 1;
     });
     const list = Object.entries(domainMap)
-      .map(([domain, duration]) => ({ domain, duration, category: cat }))
+      .map(([domain, v]) => ({ domain, duration: v.duration, visits: v.visits, category: cat }))
       .sort((a, b) => b.duration - a.duration);
 
     renderDayDomainList(list);
@@ -871,7 +970,8 @@
 
   async function loadWeekView(endStr) {
     currentWeekFilterCat = null;
-    document.getElementById('week-filter-bar').classList.add('hidden');
+    const wfb0 = document.getElementById('week-filter-bar');
+    if (wfb0) wfb0.classList.add('hidden');
     const end = new Date(endStr);
     const start = addDays(end, -6);
     if (weekCalendar) {
@@ -912,9 +1012,10 @@
       (stats.topDomains || []).forEach(d => {
         const key = d.domain;
         if (!domainMap[key]) {
-          domainMap[key] = { duration: 0, category: d.category || '其他' };
+          domainMap[key] = { duration: 0, visits: 0, category: d.category || '其他' };
         }
         domainMap[key].duration += d.duration;
+        domainMap[key].visits += (d.visits || 0);
       });
     });
 
@@ -934,7 +1035,7 @@
     animateDuration(document.getElementById('week-total'), totalDuration);
     animateDuration(document.getElementById('week-avg'), avgDuration);
     animateNumber(document.getElementById('week-active-days'), activeDays, 800, '/7');
-    document.getElementById('week-top-cat').textContent = topCat ? topCat[0] : '-';
+    renderTopCatCard(document.getElementById('week-top-cat'), topCat);
 
     // 渲染与上周对比的趋势徽标
     setStatTrend(document.getElementById('week-total-trend'), totalDuration, prevTotalDuration, true);
@@ -942,19 +1043,22 @@
     setStatTrend(document.getElementById('week-active-days-trend'), activeDays, prevActiveDays, false);
 
     currentWeekTopDomains = Object.entries(domainMap)
-      .map(([domain, info]) => ({ domain, duration: info.duration, category: info.category }))
+      .map(([domain, info]) => ({ domain, duration: info.duration, visits: info.visits, category: info.category }))
       .sort((a, b) => b.duration - a.duration)
       .slice(0, 20);
 
     renderWeekDomainList(currentWeekTopDomains);
     renderWeekChart(statsList, dates);
     renderWeekPie(statsList);
+    renderWeekHeatmap(statsList, dates);
   }
 
   function applyWeekCategoryFilter(cat) {
     currentWeekFilterCat = cat;
-    document.getElementById('week-filter-label').textContent = cat;
-    document.getElementById('week-filter-bar').classList.remove('hidden');
+    const wfl = document.getElementById('week-filter-label');
+    if (wfl) wfl.textContent = cat;
+    const wfb = document.getElementById('week-filter-bar');
+    if (wfb) wfb.classList.remove('hidden');
     // 同步柱状图
     const barChart = chartInstances.week;
     if (barChart) {
@@ -972,14 +1076,15 @@
       });
       pieChart.update();
     }
-    // 同步域名排行
+    // 周视图已用热力图替代域名排行，此处仅当容器存在时同步
     const filtered = currentWeekTopDomains.filter(d => (d.category || '其他') === cat);
     renderWeekDomainList(filtered);
   }
 
   function clearWeekCategoryFilter() {
     currentWeekFilterCat = null;
-    document.getElementById('week-filter-bar').classList.add('hidden');
+    const wfb2 = document.getElementById('week-filter-bar');
+    if (wfb2) wfb2.classList.add('hidden');
     // 恢复柱状图
     const barChart = chartInstances.week;
     if (barChart) {
@@ -1087,63 +1192,50 @@
     statsList.forEach(s => {
       if (!s) return;
       Object.entries(s.categoryBreakdown || {}).forEach(([cat, ms]) => {
-        totals[cat] = (totals[cat] || 0) + ms;
+        const nc = normalizeCategory(cat);
+        totals[nc] = (totals[nc] || 0) + ms;
       });
     });
 
     const entries = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+    const labels = entries.map(e => e[0]);
 
     chartInstances.weekPie = new Chart(canvas, {
-      type: 'doughnut',
+      type: 'bar',
       data: {
-        labels: entries.map(e => e[0]),
+        labels,
         datasets: [{
+          label: '分类时长',
           data: entries.map(e => Math.round(e[1] / 60000)),
-          backgroundColor: entries.map(e => getCategoryColor(e[0])),
-          borderColor: chartSurfaceColor(),
-          borderWidth: 2,
-          hoverOffset: 8
+          backgroundColor: labels.map(c => getCategoryColor(c)),
+          borderRadius: 4,
+          borderSkipped: false,
+          barThickness: 'flex',
+          maxBarThickness: 20
         }]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: '60%',
-        plugins: {
-          legend: {
-            position: 'right',
-            labels: {
-              color: cssVar('--color-text-secondary', 'rgba(255,255,255,0.62)'),
-              font: { size: 12 },
-              padding: 16,
-              boxWidth: 12,
-              boxHeight: 12,
-              usePointStyle: true
-            },
-            onClick: (evt, legendItem, legend) => {
-              const now = Date.now();
-              const isDoubleClick = (now - lastWeekLegendClickTime < 300);
-              lastWeekLegendClickTime = now;
-
-              if (isDoubleClick) {
-                clearWeekCategoryFilter();
-              } else {
-                applyWeekCategoryFilter(legendItem.text);
-              }
-            }
+        ...getChartBaseOptions(),
+        indexAxis: 'y',
+        scales: {
+          x: {
+            ...getChartBaseOptions().scales.x,
+            title: { display: true, text: '分钟', color: cssVar('--color-text-tertiary', 'rgba(148,163,184,0.6)') }
           },
+          y: {
+            ...getChartBaseOptions().scales.y,
+            stacked: false,
+            grid: { display: false }
+          }
+        },
+        plugins: {
+          ...getChartBaseOptions().plugins,
+          // 共用「周趋势对比」柱状图的图例，此处不再单独绘制
+          legend: { display: false },
           tooltip: {
-            backgroundColor: cssVar('--color-bg-surface', '#0f1729'),
-            titleColor: cssVar('--color-text-primary', '#fff'),
-            bodyColor: cssVar('--color-text-secondary', 'rgba(255,255,255,0.8)'),
-            borderColor: cssVar('--color-border-default', 'rgba(255,255,255,0.1)'),
-            borderWidth: 1,
-            padding: 10,
-            cornerRadius: 8,
-            boxPadding: 4,
-            displayColors: true,
+            ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
-              label: (ctx) => `${ctx.label}: ${ctx.parsed} Min`
+              label: (ctx) => `${ctx.label}: ${ctx.parsed.x} Min`
             }
           }
         }
@@ -1155,6 +1247,7 @@
 
   function renderWeekDomainList(topDomains) {
     const container = document.getElementById('week-domain-list');
+    if (!container) return; // 周视图已改用热力图，容器不存在时跳过
     if (!topDomains.length) {
       container.innerHTML = '<div class="empty-tip">本周无数据</div>';
       return;
@@ -1165,30 +1258,108 @@
         <span class="table-cell-rank">排名</span>
         <span class="table-cell-domain">域名</span>
         <span class="table-cell-duration">时长</span>
-        <span class="table-cell-duration">占比</span>
+        <span class="table-cell-bar">占比</span>
+        <span class="table-cell-visits">访问</span>
         <span class="table-cell-cat">分类</span>
       </div>
       ${topDomains.map((d, i) => {
         const color = getCategoryColor(d.category || '其他');
-        const pct = total > 0 ? Math.round((d.duration / total) * 100) : 0;
+        const pct = total > 0 ? (d.duration / total) * 100 : 0;
+        const pctStr = pct.toFixed(pct < 10 ? 1 : 0);
+        const visits = (d.visits != null && d.visits > 0) ? d.visits : '-';
         return `
-          <div class="table-row" data-pct="${pct}" style="--pct:0%; --bar-color:${color}22;">
+          <div class="table-row" data-pct="${Math.round(pct)}" style="--pct:0%; --bar-color:${color}22;">
             <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
             <span class="table-cell-domain">${d.domain}</span>
             <span class="table-cell-duration">${formatDuration(d.duration)}</span>
-            <span class="table-cell-duration">${pct}%</span>
+            <span class="table-cell-bar">
+              <span class="bar-track"><span class="bar-fill" style="width:0%; background:${color}"></span></span>
+              <span class="bar-label">${pctStr}%</span>
+            </span>
+            <span class="table-cell-visits">${visits}</span>
             <span class="table-cell-cat"><span class="cat-tag" style="background:${color}22;color:${color}">${d.category || '其他'}</span></span>
           </div>
         `;
       }).join('')}
     `;
 
-    // 进度条展开动画：下一帧将 --pct 从 0 设为目标值，触发 CSS width 过渡
+    // 进度条展开动画：下一帧将 --pct 与 bar-fill width 设为目标值，触发过渡
     requestAnimationFrame(() => requestAnimationFrame(() => {
       container.querySelectorAll('.table-row[data-pct]').forEach(el => {
         el.style.setProperty('--pct', el.dataset.pct + '%');
       });
+      container.querySelectorAll('.bar-fill').forEach(el => {
+        const row = el.closest('.table-row[data-pct]');
+        if (row) el.style.width = row.dataset.pct + '%';
+      });
     }));
+  }
+
+  /**
+   * 渲染周活跃热力图：7 天（行）× 24 小时（列）
+   * @param {Array} statsList - 7 天的 dailyStats（按日期升序）
+   * @param {string[]} dates - 对应的 7 个日期字符串
+   */
+  function renderWeekHeatmap(statsList, dates) {
+    const wrap = document.getElementById('week-heatmap');
+    if (!wrap) return;
+
+    const matrix = []; // [day][hour] 秒数
+    let maxSec = 0;
+    for (let i = 0; i < 7; i++) {
+      const stats = statsList[i];
+      const row = new Array(24).fill(0);
+      if (stats && Array.isArray(stats.hourlyDistribution)) {
+        for (let h = 0; h < 24; h++) {
+          row[h] = stats.hourlyDistribution[h] || 0;
+          if (row[h] > maxSec) maxSec = row[h];
+        }
+      }
+      matrix.push(row);
+    }
+
+    // 左侧标签：日期「月/日」，从日期字符串 split 提取以规避时区偏移
+    const dayLabels = dates.map(d => {
+      const p = d.split('-');
+      return `${parseInt(p[1], 10)}/${parseInt(p[2], 10)}`;
+    });
+
+    // 色阶：0 无数据，1-4 由淡到深（相对最大值）
+    const level = sec => {
+      if (sec <= 0) return 0;
+      const r = sec / (maxSec || 1);
+      if (r < 0.25) return 1;
+      if (r < 0.5) return 2;
+      if (r < 0.75) return 3;
+      return 4;
+    };
+
+    let html = '<div class="heatmap-scroll"><div class="heatmap">';
+    // 表头行：左上角占位 + 24 个小时标签（每 3 小时显示）
+    html += '<div class="heatmap-corner"></div>';
+    for (let h = 0; h < 24; h++) {
+      html += `<div class="heatmap-hlabel">${h % 3 === 0 ? h : ''}</div>`;
+    }
+    // 7 天数据行：最近一天（今天）在最上，倒序渲染
+    const todayStr = formatDate(new Date());
+    for (let i = 6; i >= 0; i--) {
+      const isToday = dates[i] === todayStr;
+      html += `<div class="heatmap-dlabel${isToday ? ' today' : ''}">${dayLabels[i]}</div>`;
+      for (let h = 0; h < 24; h++) {
+        const sec = matrix[i][h];
+        const lv = level(sec);
+        const tip = `${dates[i]} ${String(h).padStart(2, '0')}:00 · ${sec > 0 ? formatDuration(sec * 1000) : '无活跃'}`;
+        html += `<div class="heatmap-cell lv${lv}${isToday ? ' today' : ''}" data-tooltip="${tip}"></div>`;
+      }
+    }
+    html += '</div></div>'; // .heatmap .heatmap-scroll
+
+    // 图例
+    html += '<div class="heatmap-legend"><span>少</span>';
+    for (let l = 0; l <= 4; l++) html += `<i class="heatmap-cell lv${l}"></i>`;
+    html += '<span>多</span></div>';
+
+    wrap.innerHTML = html;
   }
 
   // ==================== 域名详情 ====================
@@ -1210,6 +1381,8 @@
   // ==================== 灵感碎片视图 ====================
   let currentSnippetKeyword = '';
   let currentSnippetDate = formatDate(new Date());
+  let currentSnippetCatFilter = null; // 分类筛选（null = 全部）
+  let currentSnippets = []; // 最近一次加载的碎片（含 _liveCategory），供分类筛选前端过滤
 
   async function loadSnippetsView() {
     try {
@@ -1219,12 +1392,56 @@
         date: currentSnippetDate || undefined,
         limit: 200
       });
-      renderSnippets(snippets || []);
+      const list = snippets || [];
+      // 同步最新分类：优先用当前分类规则按域名匹配，无规则匹配则保留存储时的分类
+      list.forEach(s => {
+        s._liveCategory = getDomainCategory(s.domain) || normalizeCategory(s.category) || '其他';
+      });
+      currentSnippets = list;
+      currentSnippetCatFilter = null; // 重新加载时重置分类筛选
+      renderSnippetCatFilter();
+      applySnippetFilters();
     } catch (err) {
       console.error('[Trace Dashboard] loadSnippetsView error:', err);
       const container = document.getElementById('snippet-list');
       container.innerHTML = '<div class="empty-tip">加载失败，请刷新重试</div>';
     }
+  }
+
+  // 渲染分类筛选标签条（仅展示当前碎片中出现的分类）
+  function renderSnippetCatFilter() {
+    const wrap = document.getElementById('snippet-cat-filter');
+    if (!wrap) return;
+    const counts = {};
+    currentSnippets.forEach(s => {
+      const c = s._liveCategory || '其他';
+      counts[c] = (counts[c] || 0) + 1;
+    });
+    const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    if (!currentSnippets.length || entries.length === 0) { wrap.innerHTML = ''; return; }
+    const allActive = currentSnippetCatFilter === null;
+    let html = `<button class="snippet-cat-chip ${allActive ? 'active' : ''}" data-cat="">全部 <em>${currentSnippets.length}</em></button>`;
+    entries.forEach(([cat, n]) => {
+      const color = getCategoryColor(cat);
+      const active = currentSnippetCatFilter === cat;
+      html += `<button class="snippet-cat-chip ${active ? 'active' : ''}" data-cat="${escapeAttr(cat)}" style="--chip-color:${color}"><span class="chip-dot" style="background:${color}"></span>${escapeHtml(cat)} <em>${n}</em></button>`;
+    });
+    wrap.innerHTML = html;
+    wrap.querySelectorAll('.snippet-cat-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentSnippetCatFilter = btn.dataset.cat || null;
+        renderSnippetCatFilter();
+        applySnippetFilters();
+      });
+    });
+  }
+
+  // 前端按分类过滤当前碎片并渲染
+  function applySnippetFilters() {
+    const filtered = currentSnippetCatFilter
+      ? currentSnippets.filter(s => (s._liveCategory || '其他') === currentSnippetCatFilter)
+      : currentSnippets;
+    renderSnippets(filtered);
   }
 
   function escapeHtml(text) {
@@ -1313,7 +1530,8 @@
     container.innerHTML = snippets.map(s => {
       const date = new Date(s.timestamp);
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
-      const color = getCategoryColor(s.category || '其他');
+      const liveCat = s._liveCategory || normalizeCategory(s.category) || '其他';
+      const color = getCategoryColor(liveCat);
       const isSelected = selectedSnippetIds.has(s.id);
       // favicon 用首字母色块，避免向第三方（如 Google S2）泄露访问域名
       const letter = (s.domain ? s.domain[0] : '?').toUpperCase();
@@ -1327,7 +1545,7 @@
             ${checkboxHtml}
             ${faviconHtml}
             <span class="snippet-source" title="${escapeAttr(s.domain)}">${escapeHtml(s.domain)}</span>
-            <span class="cat-tag" style="background:${color}22;color:${color}">${s.category || '其他'}</span>
+            <span class="cat-tag" style="background:${color}22;color:${color}">${escapeHtml(liveCat)}</span>
           </div>
           <div class="snippet-card-body">
             <div class="snippet-text" data-id="${s.id}">${escapeHtml(s.text)}</div>
@@ -1546,13 +1764,15 @@
       <!-- Hero -->
       <div class="guide-hero">
         <div class="guide-hero-badge">◉ Trace v1.4.0</div>
-        <div class="guide-hero-title">让每一分钟都看得见</div>
-        <div class="guide-hero-subtitle">你的数字时光，尽在掌握</div>
-        <div class="guide-hero-desc">Trace 是一款静默运行的浏览器时光追踪插件。无需打卡，无需记时——它在你专注时悄然记录，在你复盘时清晰呈现。浏览轨迹、阅读深度、知识网络、灵感碎片，一切尽收眼底。</div>
+        <div class="guide-hero-title">浏览时光，一目了然</div>
+        <div class="guide-hero-subtitle">静默追踪 · 本地存储 · AI 洞察</div>
+        <div class="guide-hero-desc">Trace 在你浏览网页时自动记录每个页面的停留时长、阅读深度与跳转路径，所有数据仅保存在浏览器本地。无需打卡、无需记时——打开 Dashboard 即可查看今日概览、知识图谱与全天浏览时间线。</div>
         <div class="guide-hero-tags">
           <span class="guide-hero-tag">静默追踪</span>
-          <span class="guide-hero-tag">隐私优先</span>
-          <span class="guide-hero-tag">AI 驱动</span>
+          <span class="guide-hero-tag">阅读深度</span>
+          <span class="guide-hero-tag">知识图谱</span>
+          <span class="guide-hero-tag">灵感碎片</span>
+          <span class="guide-hero-tag">AI 洞察</span>
           <span class="guide-hero-tag">本地存储</span>
         </div>
       </div>
@@ -1567,76 +1787,76 @@
           <div class="guide-card">
             <div class="guide-card-icon">🔍</div>
             <div class="guide-card-title">真正无感的记录</div>
-            <div class="guide-card-desc">切换标签自动切分会话，AFK 智能检测离开即暂停。不用打卡、不用记时，Trace 只记录你真正投入的专注时光。</div>
+            <div class="guide-card-desc">切换标签页自动切分会话，离开自动暂停——检测到你离开电脑即暂停计时，仅记录停留超过 5 秒的有效浏览。不用打卡、不用记时，Trace 只记录你真正投入的专注时光。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">📖</div>
             <div class="guide-card-title">阅读质量量化</div>
-            <div class="guide-card-desc">独家追踪滚动深度、注意力纯度、深度阅读次数。知道自己「刷过」和「读过」的区别，从模糊感觉变成清晰数字。</div>
+            <div class="guide-card-desc">滚动深度、注意力纯度、深度阅读次数三项核心指标，区分你「刷过」和「读过」的页面，把模糊的浏览感受变成可量化的清晰数字。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🕸️</div>
             <div class="guide-card-title">知识图谱可视化</div>
-            <div class="guide-card-desc">浏览轨迹自动编织成个人知识网络——节点是站点，连线是思维跳转。原来你的好奇心，一直有自己的形状。</div>
+            <div class="guide-card-desc">基于最近 7 天浏览自动构建个人知识网络——节点是站点，连线是思维跳转，颜色是分类。一眼看清你的关注焦点与信息枢纽。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🌊</div>
-            <div class="guide-card-title">时光回溯体验</div>
-            <div class="guide-card-desc">全天浏览旅程绘制成可交互时间轴。轨迹河流连接路径，波峰标记忙碌时段，点击任意节点重温那一刻。</div>
+            <div class="guide-card-title">时光回溯时间轴</div>
+            <div class="guide-card-desc">全天浏览时光绘制成可交互时间轴。滚轮缩放、拖拽平移，点击任意会话圆点即可重温那一刻浏览的页面，像回放一天的录像。</div>
           </div>
           <div class="guide-card">
-            <div class="guide-card-icon">🏷️</div>
-            <div class="guide-card-title">两步搞定分类</div>
-            <div class="guide-card-desc">点击域名右侧分类标签，弹出菜单直接选择，两步完成。AI 一键自动归类，批量分配，8 色色板，7 个预设模板，开箱即用。</div>
+            <div class="guide-card-icon">💡</div>
+            <div class="guide-card-title">灵感碎片知识库</div>
+            <div class="guide-card-desc">在任意网页选中文字按 Ctrl+C，自动收录为带来源的灵感碎片。支持关键词搜索、AI 汇总提炼，可导出 CSV / Markdown 接入 Obsidian、Notion。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🛡️</div>
             <div class="guide-card-title">数据只属于你</div>
-            <div class="guide-card-desc">所有数据本地存储（IndexedDB），不上传任何服务器。自动排除银行、支付等敏感页面，支持 JSON 全量导出迁移。</div>
+            <div class="guide-card-desc">所有数据本地存储于 IndexedDB，不上传任何服务器。自动排除银行、支付等敏感页面，支持 JSON 全量导出备份与一键迁移到新设备。</div>
           </div>
         </div>
       </div>
 
-      <!-- 3 分钟上手 -->
+      <!-- 快速上手 -->
       <div class="guide-section" id="guide-sec-quickstart">
         <div class="guide-section-title">
           <span class="guide-section-title-icon">🚀</span>
-          3 分钟上手
+          快速上手
         </div>
         <div class="guide-quickstart">
           <div class="quickstart-step">
             <div class="quickstart-num">1</div>
             <div class="quickstart-content">
               <strong>安装即用，静默记录</strong>
-              <span>正常浏览网页，Trace 自动在后台追踪时长，无需任何操作</span>
+              <span>正常浏览网页，Trace 自动在后台追踪停留时长与阅读深度，无需任何操作</span>
             </div>
           </div>
           <div class="quickstart-step">
             <div class="quickstart-num">2</div>
             <div class="quickstart-content">
               <strong>点击图标，速览今日</strong>
-              <span>点击浏览器工具栏 Trace 图标，浏览时长、Top 站点、分类分布一屏尽览</span>
+              <span>点击浏览器工具栏 Trace 图标，今日浏览时长、Top 站点、分类分布一屏尽览</span>
             </div>
           </div>
           <div class="quickstart-step">
             <div class="quickstart-num">3</div>
             <div class="quickstart-content">
               <strong>打开 Dashboard，深度探索</strong>
-              <span>进入完整报表，体验日视图、知识图谱、时光回溯、域名管理等深度功能</span>
+              <span>进入完整报表，体验概览、知识图谱、灵感碎片、域名管理等深度功能</span>
             </div>
           </div>
           <div class="quickstart-step">
             <div class="quickstart-num">4</div>
             <div class="quickstart-content">
-              <strong>分类域名，解锁洞察</strong>
-              <span>进入域名管理，用 AI 一键分类或手动归类，分类数据将驱动概览饼图和知识图谱着色</span>
+              <strong>切换时间范围，回看任意一天</strong>
+              <span>概览页顶部切换「今日 / 昨日 / 本周 / 上周」，或点「自定义」用日历选择任意日期复盘</span>
             </div>
           </div>
           <div class="quickstart-step">
             <div class="quickstart-num">5</div>
             <div class="quickstart-content">
               <strong>按需开启高级功能</strong>
-              <span>在设置中打开灵感捕手（选中文字复制即保存）、配置 AI 助手 API Key，解锁完整体验</span>
+              <span>在「设置」中打开灵感捕手（选中文字复制即保存）、配置 AI 助手 API Key，解锁日报、洞察与智能分类</span>
             </div>
           </div>
         </div>
@@ -1651,11 +1871,11 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">📅 日视图 · 看清每一天 <span class="guide-item-badge">核心</span></div>
-            <div class="guide-item-desc">选择任意日期，总时长、访问网站数、浏览页面数、主要分类一目了然。24 小时分类堆叠柱状图展示全天活跃分布，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>单击柱状图图例可过滤该分类的域名排行；双击图例取消过滤。点击「📷 今日印记」生成精美分享卡片。</div>
+            <div class="guide-item-desc">选择任意日期，总时长、访问网站数、浏览页面数、主要分类一目了然。24 小时分类堆叠柱状图展示全天活跃分布，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>顶部切换「今日 / 昨日 / 本周 / 上周」或点「自定义」用日历选日期；单击柱状图图例可过滤该分类的域名排行，双击图例取消；点击「📷 今日印记」生成精美分享卡片。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📊 周视图 · 看见趋势</div>
-            <div class="guide-item-desc">最近 7 天趋势对比柱状图 + 分类时长汇总饼图，宏观把握时间分配。点击柱状图可直接下钻到对应单日。<br><strong>小技巧：</strong>单击任意图表的图例分类，两张图表会同步联动过滤；双击恢复全部展示。</div>
+            <div class="guide-item-desc">周趋势对比柱状图 + 分类时长横向条形图，宏观把握时间分配。点击柱状图可快速跳回概览页查看当日详情。<br><strong>小技巧：</strong>单击任意图表的图例分类，两张图表会同步联动过滤；双击恢复全部展示。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🌐 域名详情 · 读懂一个网站</div>
@@ -1663,7 +1883,7 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🌊 时光回溯 · 重温旅程 <span class="guide-item-badge">沉浸</span></div>
-            <div class="guide-item-desc">日视图点击「🌊 时光回溯」，打开沉浸式时间轴弹窗。横向轨道展示全天路径，轨迹河流连接各时段，彩色圆点代表单次会话。支持滚轮缩放、拖拽平移、点击圆点查看详情。</div>
+            <div class="guide-item-desc">概览页右下角「🌊」浮动按钮打开沉浸式时间轴弹窗。横向轨道展示全天路径，彩色圆点代表单次会话。支持滚轮缩放、拖拽平移、点击圆点查看详情，按 ESC 关闭。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🕸️ 知识图谱 · 探索知识网络 <span class="guide-item-badge">AI</span></div>
@@ -1671,15 +1891,19 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">💡 灵感碎片 · 构建个人知识库</div>
-            <div class="guide-item-desc">选中网页文字并按 Ctrl+C 复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词。支持按日期/关键词筛选、复制内容、打开原页面、删除管理。勾选多条后点击「✨ AI 汇总」提炼核心观点。<br><strong>小技巧：</strong>点击「导出 CSV」可将筛选结果导入 Excel / Notion 二次加工。</div>
+            <div class="guide-item-desc">选中网页文字并按 Ctrl+C 复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词。支持按日期/关键词筛选、复制内容、打开原页面、删除管理。勾选多条后点击「✨ AI 汇总」提炼核心观点。<br><strong>小技巧：</strong>点击「导出 CSV」或「导出 Markdown」可将筛选结果导入 Excel / Obsidian / Notion 二次加工。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🏷️ 域名管理 · 打造专属分类体系 <span class="guide-item-badge">新版</span></div>
-            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「⚠ 待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和 ↑↓ 排序调整。内置 7 个常用预设分类模板，开箱即用。<br><strong>小技巧：</strong>点击右上角「🤖 AI分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
+            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「⚠ 待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和 ↑↓ 拖拽排序。内置 8 个默认分类，开箱即用。<br><strong>小技巧：</strong>点击右上角「🤖 AI 分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🤖 AI 助手 · 配置一次，全模块通用 <span class="guide-item-badge">AI</span></div>
-            <div class="guide-item-desc">在 Dashboard「AI 助手」页面配置 API Key，支持阿里云百炼、OpenAI、智谱 AI、百度千帆、硅基流动、Ollama 本地模型等。配置完成后，日视图 AI 日报、周视图 AI 周报、灵感碎片 AI 汇总、知识图谱 AI 洞察、域名管理 AI 智能分类——全模块即刻解锁智能体验。</div>
+            <div class="guide-item-desc">在「设置 → AI 助手」中配置 API Key，支持阿里云百炼、OpenAI、智谱 AI、百度千帆、硅基流动、Ollama 本地模型及自定义接口。配置完成后，日视图 AI 日报、周视图 AI 周报、灵感碎片 AI 汇总、知识图谱 AI 洞察、域名管理 AI 智能分类——全模块即刻解锁智能体验。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">⚙️ 设置 · 掌控你的 Trace</div>
+            <div class="guide-item-desc">设置页分五大块：<strong>通用</strong>（深色/浅色/跟随系统主题、主题色自定义）、<strong>追踪</strong>（数据采集总开关、Badge 时长显示、阅读深度采集）、<strong>灵感</strong>（灵感捕手开关）、<strong>AI 助手</strong>（服务商与 API Key 配置）、<strong>数据</strong>（导入 / 导出 JSON 全量备份、清除全部数据）。所有偏好一处管理。</div>
           </div>
         </div>
       </div>
@@ -1695,56 +1919,56 @@
             <div class="guide-tip-icon">📊</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">图例联动过滤</div>
-              <div class="guide-tip-desc">日视图和周视图的图表图例都支持单击过滤、双击恢复。快速聚焦某类网站时长的最快捷方式。</div>
+              <div class="guide-tip-desc">日视图和周视图的图表图例都支持单击过滤、双击恢复，是快速聚焦某类网站时长的最快捷方式。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">📷</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">一键生成社交卡片</div>
-              <div class="guide-tip-desc">日视图点击「📷 今日印记」，自动生成精美当日浏览数据卡片，可直接保存为 PNG 分享。</div>
+              <div class="guide-tip-desc">概览页点击「📷 今日印记」，自动生成精美当日浏览数据卡片，可直接保存为 PNG 分享。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">☑️</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">域名管理批量操作</div>
-              <div class="guide-tip-desc">勾选多个域名，顶部自动出现批量操作栏，点击「移至分类」一键分配。比逐个修改快 10 倍。</div>
+              <div class="guide-tip-desc">勾选多个域名，顶部自动出现批量操作栏，点击「移至分类」一键分配，一次操作完成多域名归类，省去逐个点选的重复劳动。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">🤖</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">AI 智能分类预览</div>
-              <div class="guide-tip-desc">域名管理点击「AI分类」后，AI 为每个未分类域名给出建议，预览弹窗中可逐条跳过或确认。</div>
+              <div class="guide-tip-desc">域名管理点击「AI 分类」后，AI 为每个未分类域名给出建议，预览弹窗中可逐条跳过或确认，确认后才应用。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">🎨</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">分类颜色自定义</div>
-              <div class="guide-tip-desc">编辑分类时从 8 色色板中选择标识色，同步到域名列表、概览饼图和知识图谱节点。</div>
+              <div class="guide-tip-desc">编辑分类时从 12 色协调色板中选择标识色，同步到域名列表、概览分类图表和知识图谱节点。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">💾</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">数据迁移与备份</div>
-              <div class="guide-tip-desc">定期使用侧边栏「导出数据」进行 JSON 全量备份。更换设备时通过「导入数据」一键恢复。</div>
+              <div class="guide-tip-desc">在「设置 → 数据」中点击「导出数据」生成 JSON 全量备份；更换设备时在新设备点击「导入数据」一键恢复。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">🌊</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">时光回溯的缩放与定位</div>
-              <div class="guide-tip-desc">滚轮缩放时间轴，拖拽平移画布，点击任意圆点查看该会话详情。按 ESC 关闭弹窗。</div>
+              <div class="guide-tip-desc">概览页右下角浮动按钮打开时间轴，滚轮缩放、拖拽平移、点击圆点查看会话详情，按 ESC 关闭。</div>
             </div>
           </div>
           <div class="guide-tip">
             <div class="guide-tip-icon">🎯</div>
             <div class="guide-tip-text">
-              <div class="guide-tip-title">自定义主题色</div>
-              <div class="guide-tip-desc">在 Popup 设置中选择主题色，Dashboard 图表、轨迹河流、节点高亮等元素会实时适配。</div>
+              <div class="guide-tip-title">自定义主题与主题色</div>
+              <div class="guide-tip-desc">在「设置 → 通用」中切换深色/浅色/跟随系统，并用取色器自定义主题色，图表、轨迹、节点高亮等元素会实时适配。</div>
             </div>
           </div>
         </div>
@@ -1759,34 +1983,42 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">Trace 会收集我的隐私数据吗？</div>
-            <div class="guide-item-desc">不会。所有数据仅存储在浏览器本地 IndexedDB，不上传任何服务器。内容脚本自动排除银行、支付、支付宝、微信支付等敏感页面，你可以完全掌控自己的数据。</div>
+            <div class="guide-item-desc">不会。所有数据仅存储在浏览器本地 IndexedDB，不上传任何服务器。内容脚本自动排除银行、支付等敏感页面，你可以完全掌控自己的数据。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">为什么有些网站没有记录？</div>
-            <div class="guide-item-desc">可能原因：① 该页面在排除列表中（如银行、支付页面）；② 浏览时长过短（切换太快）；③ 追踪总开关被关闭；④ 浏览器隐私模式/无痕窗口中插件通常不运行。可在 Popup 设置中检查「数据采集」是否开启。</div>
+            <div class="guide-item-desc">可能原因：① 该页面在排除列表中（如银行、支付页面）；② 浏览时长过短（停留不足 5 秒不记录）；③ 追踪总开关被关闭；④ 浏览器隐私模式 / 无痕窗口中插件通常不运行。可在「设置 → 追踪」中检查「数据采集」是否开启。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">AI 功能收费吗？</div>
-            <div class="guide-item-desc">Trace 本身完全免费。AI 功能需要你自己配置大模型 API Key（如阿里云百炼、OpenAI 等），调用费用由对应服务商按 token 计费。Trace 仅作为客户端转发请求，不收取任何费用。</div>
+            <div class="guide-item-desc">Trace 本身完全免费。AI 功能需要你自己配置大模型 API Key（如阿里云百炼、OpenAI 等），调用费用由对应服务商按 token 计费。Trace 仅作为客户端转发请求，不收取任何费用。本地部署的 Ollama 模型则完全免费。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">灵感捕手没有自动保存？</div>
-            <div class="guide-item-desc">请确保：① Popup 设置中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C（或右键复制）触发；③ 单条碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
+            <div class="guide-item-desc">请确保：①「设置 → 灵感」中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C（或右键复制）触发；③ 单条碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">域名管理里的分类规则怎么设置？</div>
             <div class="guide-item-desc">进入域名管理页面，点击左栏分类项右侧的编辑按钮（鼠标悬停时出现），在弹窗中添加匹配域名即可。支持精确匹配（如 <code>github.com</code>）和后缀匹配（如 <code>.github.com</code>，匹配所有子域名）。保存后新访问的域名会自动归入对应分类。</div>
           </div>
           <div class="guide-item">
+            <div class="guide-item-title">数据存在哪里？会占用多少空间？</div>
+            <div class="guide-item-desc">全部存储在浏览器本地的 IndexedDB 中，不上传任何服务器。长期使用若数据量较大，可在「设置 → 数据」中点击「导出数据」备份后，再「清除全部数据」释放空间。</div>
+          </div>
+          <div class="guide-item">
             <div class="guide-item-title">如何更换设备保留数据？</div>
-            <div class="guide-item-desc">Dashboard 侧边栏点击「导出数据」，将生成 JSON 全量备份文件。在新设备的 Trace 中点击「导入数据」选择该文件，即可完整恢复所有浏览历史与灵感碎片。</div>
+            <div class="guide-item-desc">在「设置 → 数据」中点击「导出数据」，生成 JSON 全量备份文件。在新设备的 Trace 中同样进入「设置 → 数据」点击「导入数据」选择该文件，即可完整恢复所有浏览历史与灵感碎片。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">无痕 / 隐私模式下能追踪吗？</div>
+            <div class="guide-item-desc">不能。浏览器隐私或无痕窗口中扩展默认不运行，这是浏览器的安全策略，属正常限制。请在普通窗口中使用 Trace。</div>
           </div>
         </div>
       </div>
 
       <!-- CTA -->
       <div class="guide-cta">
-        <div class="guide-cta-title">开始记录你的数字时光</div>
+        <div class="guide-cta-title">开始记录你的浏览时光</div>
         <div class="guide-cta-desc">关闭此页面，正常浏览网页——Trace 已在静默工作。当你想回顾时，随时回来。</div>
       </div>
     `;
@@ -1850,7 +2082,17 @@
 
   // 预设色板
   // 协调色系色板（统一饱和度与明度，色相均匀分布）
-  const CATEGORY_COLOR_PALETTE = ['#5A89D9', '#4AA3C7', '#3CB3A3', '#4EC585', '#6EC56E', '#9AC74A', '#D9C44A', '#D9B84A', '#D98A6E', '#D4678F', '#C46EB8', '#9A7ED9'];
+  // 分类色板：前 8 色与系统默认分类颜色完全一致（读取 --color-cat-* token），追加扩展色供新分类选择
+  function getCategoryPalette() {
+    const catTokens = [
+      '--color-cat-work', '--color-cat-study', '--color-cat-dev', '--color-cat-entertain',
+      '--color-cat-social', '--color-cat-news', '--color-cat-shop', '--color-cat-other'
+    ];
+    const cs = getComputedStyle(document.documentElement);
+    const base = catTokens.map(t => cs.getPropertyValue(t).trim()).filter(Boolean);
+    const extra = ['#D9C44A', '#7BC03A', '#3B82F6', '#EC4899'];
+    return [...base, ...extra];
+  }
 
   // 获取域名 favicon HTML（首字母回退）
   function getDomainFaviconHtml(domain) {
@@ -1925,13 +2167,11 @@
 
     const otherCount = counts['其他'] || 0;
     const otherColor = getCategoryColor('其他');
-    const iconEditOther = window.TraceIcons ? TraceIcons.iconHTML('edit', 12) : '✏';
     html += `<div class="cat-filter-divider"></div>`;
-    html += `<div class="cat-filter-item ${currentSitesFilterCat === '其他' && !filterUncategorizedOnly ? 'active' : ''}" data-cat="其他">
+    html += `<div class="cat-filter-item ${currentSitesFilterCat === '其他' && !filterUncategorizedOnly ? 'active' : ''}" data-cat="其他" title="兜底分类：未分类域名自动归入此处，等同于待分类，不可编辑">
       <span class="cat-color-dot" style="background:${otherColor}"></span>
       <span class="cat-filter-label">其他</span>
       <span class="cat-filter-meta">${otherCount}</span>
-      <button class="cat-filter-edit" data-cat-name="其他" title="编辑">${iconEditOther}</button>
     </div>`;
 
     container.innerHTML = html;
@@ -2072,11 +2312,13 @@
 
     const categories = currentCategoryRules.categories || {};
     const catNames = Object.keys(categories);
+    const maxDur = domains.length ? Math.max(...domains.map(d => d.duration || 0)) : 0;
 
     container.innerHTML = domains.map(d => {
       const cat = d.category || '其他';
       const isUncategorized = cat === '其他';
       const color = getCategoryColor(cat);
+      const pct = maxDur > 0 ? Math.round((d.duration / maxDur) * 100) : 0;
       const faviconHtml = getDomainFaviconHtml(d.domain);
       const catLabel = isUncategorized ? '⚠ 待分类' : cat;
       const catClass = isUncategorized ? 'category-badge--uncategorized' : '';
@@ -2087,7 +2329,10 @@
           ${faviconHtml}
           <span class="domain-cat-name" title="${escapeAttr(d.domain)}" data-domain="${escapeAttr(d.domain)}">${escapeHtml(d.domain)}</span>
           <span class="domain-cat-visits" title="访问次数">${d.visits ?? 0} 次</span>
-          <span class="domain-cat-duration">${formatDuration(d.duration)}</span>
+          <span class="domain-cat-duration">
+            <span class="dur-bar-track" title="相对最长域名 ${pct}%"><span class="dur-bar-fill" style="width:${pct}%; background:${color}"></span></span>
+            <span class="dur-text">${formatDuration(d.duration)}</span>
+          </span>
           <button class="category-badge ${catClass}" data-domain="${escapeAttr(d.domain)}">
             ${isUncategorized ? '' : `<span class="badge-dot" style="background:${color}"></span>`}
             <span class="badge-label">${escapeHtml(catLabel)}</span>
@@ -2391,7 +2636,7 @@
     overlay.className = 'modal-overlay';
     overlay.style.zIndex = '200';
 
-    // 计算已被其他分类使用的颜色
+    // 计算已被其他分类使用的颜色（仅遍历实际存在的分类，含 base 合并的默认分类）
     const usedColors = new Set();
     Object.entries(currentCategoryRules.categories || {}).forEach(([name, rule]) => {
       if (name === editName) return;
@@ -2406,8 +2651,11 @@
     const iconPalette = window.TraceIcons ? TraceIcons.iconHTML('palette', 13) : '';
     const iconList = window.TraceIcons ? TraceIcons.iconHTML('menu', 13) : '';
     const subtitle = isEdit ? '编辑分类名称、颜色与匹配域名' : '配置名称、颜色与匹配域名';
-    // 预览徽章初始颜色：编辑时取当前色，新建时取色板首项
-    const initialPreviewColor = isEdit ? getCategoryColor(editName) : (CATEGORY_COLOR_PALETTE[0] || '#5A89D9');
+    // 色板（与默认分类同色 + 扩展色）；预览初始色：编辑取当前色，新建取第一个未被占用的色
+    const palette = getCategoryPalette();
+    const initialPreviewColor = isEdit
+      ? getCategoryColor(editName)
+      : (palette.find(c => !usedColors.has(c.toLowerCase())) || palette[0] || '#5A89D9');
     const initialPreviewName = editName || '新分类';
 
     overlay.innerHTML = `
@@ -2436,8 +2684,8 @@
               </span>
             </div>
             <div class="color-palette" id="cat-modal-colors">
-              ${CATEGORY_COLOR_PALETTE.map((c, i) => {
-                const selected = isEdit ? getCategoryColor(editName) === c : i === 0;
+              ${palette.map((c, i) => {
+                const selected = isEdit ? getCategoryColor(editName) === c : c === initialPreviewColor;
                 const isUsed = !selected && usedColors.has(c.toLowerCase());
                 return `<div class="color-swatch ${selected ? 'selected' : ''} ${isUsed ? 'disabled' : ''}" style="background:${c};color:${c}" data-color="${c}" ${isUsed ? 'title="该颜色已被其他分类使用"' : ''}></div>`;
               }).join('')}
@@ -2727,6 +2975,10 @@
         return;
       }
 
+      // 显示「生成中」弹窗，完成后切换为 AI 分类建议预览
+      openAiModal('AI 分类建议');
+      document.getElementById('ai-result-cancel').classList.add('hidden');
+
       const prompt = '请对以下浏览域名进行自动分类。\\n\\n现有分类：\\n' + categories.map(c => c === '其他' ? `- ${c}（兜底分类，所有无法明确归入上方分类的域名必须放入此类，不允许省略）` : `- ${c}`).join('\\n') + `\\n\\n未分类域名（共 ${domains.length} 个）：\\n` + domains.map(d => `- ${d}`).join('\\n') + `\\n\\n请根据域名的内容和用途，将每个域名归入最合适的现有分类。只返回纯 JSON 对象，不要 Markdown 代码块，不要其他说明文字。格式如下：\\n{\\n  \\"分类名1\\": [\\"domain1.com\\", \\"domain2.com\\"],\\n  \\"分类名2\\": [\\"domain3.com\\"],\\n  \\"其他\\": [\\"domain4.com\\", \\"domain5.com\\"]\\n}\\n重要：每个域名都必须被归入某个分类，不允许遗漏；无法确定的域名一律归入「其他」分类。`;
 
       showToast(`正在对 ${domains.length} 个域名进行 AI 分类...`, 'info');
@@ -2744,6 +2996,7 @@
         }
       }
 
+      closeAiModal();
       const previewResult = await showCategorizePreview(domains, result);
       if (!previewResult.applied) {
         showToast('已取消 AI 分类', 'info');
@@ -2800,12 +3053,13 @@
       }
     } catch (err) {
       console.error('[Trace Dashboard] AI categorize error:', err);
+      closeAiModal();
       showToast(`AI 分类失败: ${err.message}`, 'error');
     } finally {
       btn.disabled = false;
       btn.classList.remove('loading');
       const iconBot2 = window.TraceIcons ? TraceIcons.iconHTML('bot', 16) : '';
-      btn.innerHTML = `${iconBot2} AI分类`;
+      btn.innerHTML = `${iconBot2} AI 分类`;
     }
   }
 
@@ -3072,7 +3326,8 @@
       document.getElementById('setting-reading-depth').checked = readingDepth !== false;
       document.getElementById('setting-snippets').checked = snippets === true;
       document.getElementById('setting-ai-enabled').checked = aiEnabledVal === true;
-      document.getElementById('setting-theme-color').value = themeColor || '#3b82f6';
+      document.getElementById('setting-theme-color').value = themeColor || '#FFE600';
+      syncThemePresetActive(themeColor || '#FFE600');
 
       // 主题模式分段控件
       const currentMode = TraceTheme.getTheme();
@@ -3113,6 +3368,19 @@
   document.getElementById('setting-theme-color').addEventListener('input', e => {
     applyThemeColor(e.target.value);
     saveSetting('themeColor', e.target.value);
+    syncThemePresetActive(e.target.value);
+  });
+
+  // 主题色预设快速切换
+  document.querySelectorAll('.theme-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const color = btn.dataset.color;
+      const picker = document.getElementById('setting-theme-color');
+      if (picker) picker.value = color;
+      applyThemeColor(color);
+      saveSetting('themeColor', color);
+      syncThemePresetActive(color);
+    });
   });
 
   // 主题模式分段控件
@@ -3328,7 +3596,8 @@
   // 日视图筛选清除
   document.getElementById('day-filter-clear').addEventListener('click', clearDayCategoryFilter);
   // 周视图筛选清除
-  document.getElementById('week-filter-clear').addEventListener('click', clearWeekCategoryFilter);
+  const wfcBtn = document.getElementById('week-filter-clear');
+  if (wfcBtn) wfcBtn.addEventListener('click', clearWeekCategoryFilter);
 
   // ==================== 灵感碎片多选 ====================
   let selectedSnippetIds = new Set();
@@ -4005,7 +4274,7 @@
     el.textContent = '';
     el.classList.remove('markdown-body');
     el.classList.add('streaming');
-    document.getElementById('ai-result-status').textContent = '思考中...';
+    document.getElementById('ai-result-status').textContent = '生成中...';
     // 显示进度条和取消按钮
     document.getElementById('ai-progress-bar').classList.remove('hidden');
     document.getElementById('ai-progress-fill').classList.remove('done');
@@ -4036,7 +4305,7 @@
 
   function finishAiResult() {
     const el = document.getElementById('ai-result-content');
-    document.getElementById('ai-result-status').textContent = '已完成';
+    document.getElementById('ai-result-status').textContent = '';
     document.getElementById('ai-progress-bar').classList.add('hidden');
     document.getElementById('ai-result-cancel').classList.add('hidden');
     document.getElementById('ai-result-copy-md').classList.remove('hidden');
@@ -4100,9 +4369,6 @@
   document.getElementById('ai-result-close').addEventListener('click', closeAiModal);
   document.getElementById('ai-result-modal').addEventListener('click', (e) => {
     if (e.target === document.getElementById('ai-result-modal')) closeAiModal();
-  });
-  document.getElementById('ai-result-copy').addEventListener('click', () => {
-    navigator.clipboard.writeText(aiResultRawText).then(() => showToast('已复制到剪贴板'));
   });
   // v1.4.0 取消生成
   document.getElementById('ai-result-cancel').addEventListener('click', () => {
@@ -4663,7 +4929,7 @@ ${fragments}
     glowPath.setAttribute('stroke-width', '2');
     glowPath.setAttribute('stroke-linecap', 'round');
     glowPath.setAttribute('stroke-linejoin', 'round');
-    glowPath.setAttribute('filter', 'drop-shadow(0 0 4px rgba(var(--theme-color-rgb,59,130,246),0.5))');
+    glowPath.setAttribute('filter', 'drop-shadow(0 0 4px rgba(var(--theme-color-rgb,255,230,0),0.5))');
     svg.appendChild(glowPath);
   }
 
@@ -4819,6 +5085,15 @@ ${fragments}
       if (sessions) allSessions.push(...sessions);
     }
 
+    // 获取上一周 sessions 用于趋势对比
+    const prevDates = [];
+    for (let i = 13; i >= 7; i--) prevDates.push(formatDate(addDays(end, -i)));
+    const prevSessions = [];
+    for (const d of prevDates) {
+      const { sessions } = await chrome.runtime.sendMessage({ type: 'getSessions', date: d });
+      if (sessions) prevSessions.push(...sessions);
+    }
+
     if (allSessions.length === 0) {
       const graphContainer = document.getElementById('graph-container');
       const drawer = document.getElementById('graph-detail-card');
@@ -4831,7 +5106,8 @@ ${fragments}
 
     document.getElementById('graph-stats').style.display = 'grid';
     currentGraphData = buildGraphData(allSessions);
-    renderGraphStats(currentGraphData);
+    const prevGraphData = prevSessions.length > 0 ? buildGraphData(prevSessions) : null;
+    renderGraphStats(currentGraphData, prevGraphData);
     renderCytoscapeGraph(currentGraphData);
   }
 
@@ -4924,17 +5200,31 @@ ${fragments}
     };
   }
 
-  function renderGraphStats(graphData) {
+  function renderGraphStats(graphData, prevGraphData) {
     animateNumber(document.getElementById('graph-node-count'), graphData.totalNodes, 800);
     animateNumber(document.getElementById('graph-edge-count'), graphData.totalEdges, 800);
 
     const topCluster = Object.entries(graphData.clusters).sort((a, b) => b[1] - a[1])[0];
-    document.getElementById('graph-top-cluster').textContent = topCluster ? topCluster[0] : '-';
+    renderTopCatCard(document.getElementById('graph-top-cluster'), topCluster);
 
     // 密度 = 实际边数 / 最大可能边数
     const maxEdges = graphData.totalNodes * (graphData.totalNodes - 1) / 2;
     const density = maxEdges > 0 ? (graphData.totalEdges / maxEdges) : 0;
     animateFloat(document.getElementById('graph-density'), density, 3, 800);
+
+    // 与上一周对比的趋势徽标（密度按小数数值对比）
+    if (prevGraphData) {
+      const prevMaxEdges = prevGraphData.totalNodes * (prevGraphData.totalNodes - 1) / 2;
+      const prevDensity = prevMaxEdges > 0 ? (prevGraphData.totalEdges / prevMaxEdges) : 0;
+      setStatTrend(document.getElementById('graph-node-trend'), graphData.totalNodes, prevGraphData.totalNodes, false);
+      setStatTrend(document.getElementById('graph-edge-trend'), graphData.totalEdges, prevGraphData.totalEdges, false);
+      setStatTrend(document.getElementById('graph-density-trend'), density, prevDensity, false);
+    } else {
+      ['graph-node-trend', 'graph-edge-trend', 'graph-density-trend'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.className = 'stat-trend hidden';
+      });
+    }
   }
 
   function renderCytoscapeGraph(graphData) {

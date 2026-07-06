@@ -41,13 +41,13 @@
             <span class="nav-icon" data-icon="tag" data-size="18"></span>
             <span>域名管理</span>
           </button>
-          <button class="nav-item" data-view="guide" role="tab" aria-selected="false">
-            <span class="nav-icon" data-icon="book" data-size="18"></span>
-            <span>使用指南</span>
-          </button>
         </div>
       </nav>
       <div class="sidebar-footer">
+        <button class="nav-item" data-view="guide" role="tab" aria-selected="false">
+          <span class="nav-icon" data-icon="book" data-size="18"></span>
+          <span>使用指南</span>
+        </button>
         <button id="btn-settings-nav" class="nav-item" data-view="settings" role="tab" aria-selected="false">
           <span class="nav-icon" data-icon="settings" data-size="18"></span>
           <span>设置</span>
@@ -63,7 +63,7 @@
           <h2>概览</h2>
           <div class="header-actions">
             <button id="btn-ai-overview" class="btn-primary ai-feature" title="AI 生成日报"><span data-icon="sparkles" data-size="16"></span> AI 日报</button>
-            <button id="btn-generate-badge" class="btn-primary" title="生成今日印记分享卡片"><span data-icon="camera" data-size="16"></span> 今日印记</button>
+            <button id="btn-generate-badge" class="btn-primary" title="生成今日印记卡片"><span data-icon="camera" data-size="16"></span> 今日印记</button>
             <div class="time-tabs" role="tablist">
               <button class="tab active" data-range="today" role="tab" aria-selected="true">今日</button>
               <button class="tab" data-range="yesterday" role="tab" aria-selected="false">昨日</button>
@@ -94,27 +94,34 @@
         <div class="day-only">
         <div class="stats-cards">
           <div class="stat-card">
+            <span class="stat-icon" data-icon="clock" data-size="16"></span>
             <span class="stat-trend hidden" id="day-total-trend" data-trend="比昨日"></span>
             <span id="day-total" class="stat-value">0h 0m</span>
             <span class="stat-label">当日总时长</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="network" data-size="16"></span>
             <span class="stat-trend hidden" id="day-domains-trend" data-trend="比昨日"></span>
             <span id="day-domains" class="stat-value">0</span>
             <span class="stat-label">访问网站</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="eye" data-size="16"></span>
             <span class="stat-trend hidden" id="day-pages-trend" data-trend="比昨日"></span>
             <span id="day-pages" class="stat-value">0</span>
             <span class="stat-label">浏览页面</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="tag" data-size="16"></span>
             <span id="day-top-cat" class="stat-value">-</span>
             <span class="stat-label">主要分类</span>
           </div>
         </div>
         <div class="chart-card">
-          <h3>24小时活跃分布</h3>
+          <div class="chart-card-head">
+            <h3>24小时活跃分布</h3>
+            <span class="chart-summary" id="day-chart-summary"></span>
+          </div>
           <div class="chart-wrap">
             <canvas id="day-chart"></canvas>
           </div>
@@ -133,21 +140,25 @@
         <div class="week-only hidden">
         <div class="stats-cards">
           <div class="stat-card">
+            <span class="stat-icon" data-icon="clock" data-size="16"></span>
             <span class="stat-trend hidden" id="week-total-trend" data-trend="比上周"></span>
             <span id="week-total" class="stat-value">0h 0m</span>
             <span class="stat-label">周总时长</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="calendar" data-size="16"></span>
             <span class="stat-trend hidden" id="week-avg-trend" data-trend="比上周"></span>
             <span id="week-avg" class="stat-value">0h 0m</span>
             <span class="stat-label">日均时长</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="activity" data-size="16"></span>
             <span class="stat-trend hidden" id="week-active-days-trend" data-trend="比上周"></span>
             <span id="week-active-days" class="stat-value">0/7</span>
             <span class="stat-label">活跃天数</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="tag" data-size="16"></span>
             <span id="week-top-cat" class="stat-value">-</span>
             <span class="stat-label">最活跃分类</span>
           </div>
@@ -167,14 +178,11 @@
           </div>
         </div>
         <div class="chart-card">
-          <h3>本周域名排行</h3>
-          <div id="week-filter-bar" class="filter-bar hidden">
-            <span>当前只看「<strong id="week-filter-label"></strong>」分类</span>
-            <button id="week-filter-clear" class="btn-text">清除筛选</button>
+          <div class="chart-card-head">
+            <h3>活跃热力图</h3>
+            <span class="chart-summary">7 天 × 24 小时</span>
           </div>
-          <div id="week-domain-list" class="domain-table">
-            <!-- 动态生成 -->
-          </div>
+          <div class="heatmap-wrap" id="week-heatmap" aria-label="本周活跃热力图"></div>
         </div>
         </div>
 
@@ -186,7 +194,7 @@
           <h2>灵感碎片</h2>
           <div class="header-actions">
             <button id="btn-ai-snippets" class="btn-primary hidden ai-feature" title="AI 汇总选中的碎片"><span data-icon="sparkles" data-size="16"></span> AI 汇总</button>
-            <button id="btn-export-snippets" class="btn-primary"><span data-icon="download" data-size="16"></span> 导出 CSV</button>
+            <button id="btn-export-snippets" class="btn-primary" title="导出为 CSV 格式"><span data-icon="download" data-size="16"></span> 导出 CSV</button>
             <button id="btn-export-snippets-md" class="btn-primary" title="导出为 Markdown 格式"><span data-icon="download" data-size="16"></span> 导出 Markdown</button>
           </div>
         </header>
@@ -255,6 +263,7 @@
             </div>
           </div>
         </div>
+        <div id="snippet-cat-filter" class="snippet-cat-filter" role="group" aria-label="按分类过滤"></div>
         <div id="snippet-stats-bar" class="snippet-stats-bar"></div>
         <div id="snippet-list" class="snippet-list">
           <div class="empty-tip">暂无灵感碎片</div>
@@ -268,7 +277,7 @@
           <h2>域名管理</h2>
           <div class="header-actions">
             <button id="btn-ai-categorize" class="btn-primary">
-              <span data-icon="bot" data-size="16"></span> AI分类
+              <span data-icon="bot" data-size="16"></span> AI 分类
             </button>
             <div class="sites-date-display" id="sites-date-display">今日</div>
           </div>
@@ -292,7 +301,7 @@
               <ul>
                 <li><strong>单个分类</strong>：点击域名右侧的分类标签（如「⚠ 待分类」），在弹出菜单中选择目标分类即可</li>
                 <li><strong>批量分类</strong>：勾选多个域名左侧的复选框，顶部会出现批量操作栏，点击「移至分类」一键分配</li>
-                <li><strong>AI 智能分类</strong>：点击右上角「AI分类」按钮，AI 会根据域名用途自动归类到现有分类中，你可预览后再应用</li>
+                <li><strong>AI 智能分类</strong>：点击右上角「AI 分类」按钮，AI 会根据域名用途自动归类到现有分类中，你可预览后再应用</li>
                 <li><strong>自动匹配规则</strong>：在分类编辑弹窗中添加匹配域名（如 <code>github.com</code>），之后新访问的域名会自动归入该分类</li>
               </ul>
             </div>
@@ -308,9 +317,9 @@
             <div class="graph-guide-section">
               <h4><span class="guide-dot" style="background:#fbbf24"></span>分类有什么用？</h4>
               <ul>
-                <li><strong>概览页统计</strong>：首页的时间分布饼图会按分类聚合，直观展示各领域时间占比</li>
+                <li><strong>概览页统计</strong>：概览页的分类时长图表会按分类聚合，直观展示各领域时间占比</li>
                 <li><strong>知识图谱着色</strong>：图谱页的节点颜色对应分类，帮你发现知识聚类</li>
-                <li><strong>专注度分析</strong>：分类后的数据让你清楚知道工作和娱乐的时间比例</li>
+                <li><strong>时间结构</strong>：分类后的数据让你清楚知道工作与娱乐的时间比例，审视时间投入是否合理</li>
               </ul>
             </div>
           </div>
@@ -377,18 +386,25 @@
         </header>
         <div class="stats-cards" id="graph-stats">
           <div class="stat-card">
+            <span class="stat-icon" data-icon="network" data-size="16"></span>
+            <span class="stat-trend hidden" id="graph-node-trend" data-trend="比上周"></span>
             <span id="graph-node-count" class="stat-value">0</span>
             <span class="stat-label">知识节点</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="share" data-size="16"></span>
+            <span class="stat-trend hidden" id="graph-edge-trend" data-trend="比上周"></span>
             <span id="graph-edge-count" class="stat-value">0</span>
             <span class="stat-label">关联路径</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="chart" data-size="16"></span>
+            <span class="stat-trend hidden" id="graph-density-trend" data-trend="比上周"></span>
             <span id="graph-density" class="stat-value">0</span>
             <span class="stat-label">图谱密度</span>
           </div>
           <div class="stat-card">
+            <span class="stat-icon" data-icon="tag" data-size="16"></span>
             <span id="graph-top-cluster" class="stat-value">-</span>
             <span class="stat-label">最大聚类</span>
           </div>
@@ -506,7 +522,15 @@
                 <span class="setting-row-name">主题色</span>
                 <span class="setting-row-desc">个性化品牌色调</span>
               </div>
-              <input type="color" id="setting-theme-color" value="#3b82f6" class="color-picker" aria-label="主题色">
+              <input type="color" id="setting-theme-color" value="#FFE600" class="color-picker" aria-label="主题色">
+              <div class="theme-color-presets" id="theme-color-presets" role="group" aria-label="主题色快速切换">
+                <button type="button" class="theme-preset ey" data-color="#FFE600" title="安永黄 EY"><span>EY</span></button>
+                <button type="button" class="theme-preset" data-color="#3b82f6" style="--pc:#3b82f6" title="海洋蓝"></button>
+                <button type="button" class="theme-preset" data-color="#22c55e" style="--pc:#22c55e" title="薄荷绿"></button>
+                <button type="button" class="theme-preset" data-color="#8b5cf6" style="--pc:#8b5cf6" title="紫罗兰"></button>
+                <button type="button" class="theme-preset" data-color="#f59e0b" style="--pc:#f59e0b" title="琥珀橙"></button>
+                <button type="button" class="theme-preset" data-color="#ef4444" style="--pc:#ef4444" title="警示红"></button>
+              </div>
             </div>
           </div>
 
@@ -659,11 +683,11 @@
       </div>
       <div id="ai-result-content" class="ai-result-content"></div>
       <div class="ai-modal-footer">
-        <button id="ai-result-copy" class="btn-secondary"><span data-icon="copy" data-size="16"></span> 复制全文</button>
+        <span id="ai-result-status" class="ai-status"></span>
+        <span class="footer-spacer"></span>
         <button id="ai-result-copy-md" class="btn-secondary hidden"><span data-icon="copy" data-size="16"></span> 复制 Markdown</button>
         <button id="ai-result-regenerate" class="btn-secondary hidden"><span data-icon="refresh" data-size="16"></span> 重新生成</button>
         <button id="ai-result-cancel" class="btn-secondary hidden"><span data-icon="x" data-size="16"></span> 取消生成</button>
-        <span id="ai-result-status" class="ai-status"></span>
       </div>
     </div>
   </div>
@@ -786,6 +810,19 @@
         <div id="timeline-h-detail" class="timeline-h-detail hidden">
           <!-- 动态生成详情 -->
         </div>
+        <!-- 波峰计算方法说明 -->
+        <details class="timeline-peak-note">
+          <summary class="peak-note-summary">
+            <span class="peak-note-icon" data-icon="info" data-size="14"></span>
+            <span class="peak-note-title">轨迹波峰如何计算？</span>
+            <span class="peak-note-arrow" data-icon="chevronDown" data-size="12"></span>
+          </summary>
+          <div class="peak-note-body">
+            <p>波峰不代表圆点最多，而代表<strong>同一时刻并发浏览最密集</strong>。</p>
+            <p class="peak-note-method">计算方法：将全天时间轴等分为 40 个槽位，每个槽位的密度取该时段内<strong>同时活跃会话的最大层数</strong>（即多标签同时浏览的叠加深度），再做滑动平均平滑；密度较高的槽位抬升河流高度，最高处即为波峰。</p>
+            <p class="peak-note-conclusion">因此：<strong>圆点较多的时段，若会话彼此分散</strong>（每个时刻仅 1 层并发），河流仍贴近底线、不形成波峰；反之，<strong>圆点较少但多会话高度并发</strong>（多层重叠）的时段，反而会升起明显波峰。</p>
+          </div>
+        </details>
       </div>
     </div>
   </div>
