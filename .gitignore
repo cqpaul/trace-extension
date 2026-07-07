@@ -1,5 +1,7 @@
 # Lingma IDE
 .lingma/
+./workbuddy/
+./claude/
 
 # OS
 .DS_Store
