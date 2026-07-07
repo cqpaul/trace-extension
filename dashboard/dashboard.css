@@ -6578,17 +6578,58 @@ body {
               box-shadow var(--duration-fast) var(--ease-default);
 }
 .theme-preset:hover { transform: scale(1.12); }
-.theme-preset.ey {
-  background: #FFE600;
-  color: #121212;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.theme-preset.ey { background: #FFE600; }
+
+/* 主题色预设 tooltip（与概览指标提示样式一致，向上弹出）*/
+.theme-preset[data-tooltip]::before {
+  content: '';
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  border: 5px solid transparent;
+  border-top-color: var(--color-bg-elevated);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: 101;
+  transition: opacity var(--duration-fast) var(--ease-default),
+              transform var(--duration-fast) var(--ease-default),
+              visibility var(--duration-fast);
 }
-.theme-preset.ey span { line-height: 1; }
+.theme-preset[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 11px;
+  line-height: 1.5;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-default);
+  border-left: 3px solid rgba(var(--theme-color-rgb, 255, 230, 0), 0.7);
+  white-space: nowrap;
+  z-index: 100;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  box-shadow: var(--shadow-lg);
+  transition: opacity var(--duration-fast) var(--ease-default),
+              transform var(--duration-fast) var(--ease-default),
+              visibility var(--duration-fast);
+}
+.theme-preset[data-tooltip]:hover::before,
+.theme-preset[data-tooltip]:hover::after,
+.theme-preset[data-tooltip]:focus-visible::before,
+.theme-preset[data-tooltip]:focus-visible::after {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
 .theme-preset.active {
   box-shadow: 0 0 0 2px var(--color-bg-elevated), 0 0 0 4px var(--pc, #FFE600);
 }
