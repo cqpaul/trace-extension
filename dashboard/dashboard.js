@@ -75,6 +75,26 @@
     return null;
   }
 
+  // 将会话时长按小时切分，跨小时会话分配到各小时，确保每小时 ≤ 60 分钟
+  function splitDurationByHour(startTime, duration) {
+    const result = {};
+    const start = new Date(startTime).getTime();
+    const dayStart = new Date(new Date(startTime).setHours(0, 0, 0, 0)).getTime();
+    const dayEnd = dayStart + 86400000;
+    let t = start;
+    let remaining = duration;
+    while (remaining > 0 && t < dayEnd) {
+      const hour = new Date(t).getHours();
+      const nextHour = new Date(t).setMinutes(0, 0, 0) + 3600000; // 下一整点（setMinutes 返回 ms）
+      const segEnd = Math.min(t + remaining, nextHour, dayEnd);
+      const seg = segEnd - t;
+      if (seg > 0) result[hour] = (result[hour] || 0) + seg;
+      remaining -= seg;
+      t = segEnd;
+    }
+    return result;
+  }
+
   function hexToRgb(hex) {
     const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
     return result ? `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}` : '255, 230, 0';
@@ -550,11 +570,13 @@
     (sessions || []).forEach(s => {
       // 与后台 stats 口径对齐：排除零/负时长会话
       if (!s.duration || s.duration <= 0) return;
-      const h = new Date(s.startTime).getHours();
       const cat = normalizeCategory(s.category);
-      const mins = Math.round(s.duration / 60000);
       if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
-      hourlyByCat[cat][h] += mins;
+      // 按小时切分：跨小时会话分配到各小时，每小时不超过 60 分钟
+      const byHour = splitDurationByHour(s.startTime, s.duration);
+      Object.entries(byHour).forEach(([h, ms]) => {
+        hourlyByCat[cat][+h] += Math.round(ms / 60000);
+      });
     });
 
     // 概览摘要：峰值时段（活跃时长与「当日总时长」卡片重复，此处不再展示）
@@ -1155,11 +1177,23 @@
         onClick: (evt, elements) => {
           if (elements.length > 0) {
             const idx = elements[0].index;
-            currentDate = new Date(dates[idx]);
-            // 跳转概览页今日标签
+            const dateStr = dates[idx];
+            // 按所点日期跳转对应日视图：今日→今日、昨日→昨日、其他→自定义
+            const todayStr = formatDate(new Date());
+            const yestStr = formatDate(addDays(new Date(), -1));
+            let targetTab = 'custom';
+            if (dateStr === todayStr) targetTab = 'today';
+            else if (dateStr === yestStr) targetTab = 'yesterday';
             switchView('overview');
-            const todayTab = document.querySelector('.time-tabs .tab[data-range="today"]');
-            if (todayTab) todayTab.click();
+            if (targetTab === 'custom') {
+              currentDate = new Date(dateStr);
+              if (dayCalendar) {
+                dayCalendar.selectedDate = dateStr;
+                dayCalendar.setDisplayText(dateStr);
+              }
+            }
+            const tabBtn = document.querySelector(`.time-tabs .tab[data-range="${targetTab}"]`);
+            if (tabBtn) tabBtn.click();
           }
         },
         scales: {
@@ -3364,6 +3398,27 @@
   document.getElementById('btn-import').addEventListener('click', importData);
   document.getElementById('btn-export').addEventListener('click', exportData);
   document.getElementById('btn-clear').addEventListener('click', clearData);
+  document.getElementById('btn-recalc-stats').addEventListener('click', recalculateStats);
+
+  // 重建历史统计：按单会话 60min 上限重新聚合，修正睡眠/僵尸虚增时长
+  async function recalculateStats() {
+    const btn = document.getElementById('btn-recalc-stats');
+    if (btn) { btn.disabled = true; }
+    try {
+      showToast('正在重建统计…', 'info');
+      const { success, error } = await chrome.runtime.sendMessage({ type: 'recalculateStats', days: 30 });
+      if (success) {
+        showToast('统计重建完成，已修正异常时长', 'success');
+        refreshCurrentView();
+      } else {
+        showToast(`重建失败: ${error || '未知错误'}`, 'error');
+      }
+    } catch (e) {
+      showToast(`重建失败: ${e.message}`, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; }
+    }
+  }
 
   // ==================== 设置视图 ====================
   async function loadSettingsView() {

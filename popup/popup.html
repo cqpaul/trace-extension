@@ -79,7 +79,14 @@
       </section>
     </main>
 
-    <!-- 底部操作区 -->
+    <!-- 空状态（无浏览记录时显示在主内容位置，提示在上） -->
+    <div id="empty-state" class="empty-state hidden">
+      <div class="empty-icon" data-icon="lightbulb" data-size="48"></div>
+      <p class="empty-title">今天还没有浏览记录</p>
+      <p class="empty-hint">去探索网页吧，Trace 会默默记录时光</p>
+    </div>
+
+    <!-- 底部操作区（始终在最下方） -->
     <footer class="popup-footer">
       <button id="btn-open-dashboard" class="btn btn-primary btn-block">
         <span data-icon="expand" data-size="16"></span>
@@ -90,13 +97,6 @@
         <span>今日 AI 洞察</span>
       </button>
     </footer>
-
-    <!-- 空状态 -->
-    <div id="empty-state" class="empty-state hidden">
-      <div class="empty-icon" data-icon="lightbulb" data-size="48"></div>
-      <p class="empty-title">今天还没有浏览记录</p>
-      <p class="empty-hint">去探索网页吧，Trace 会默默记录时光</p>
-    </div>
   </div>
 
   <script src="../lib/icons.js"></script>

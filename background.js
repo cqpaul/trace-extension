@@ -10,6 +10,7 @@ const MIN_RECORD_DURATION = 5000;      // 最小记录单元：5秒
 const AFK_THRESHOLD_SECONDS = 180;     // AFK阈值：3分钟
 const AFK_CHECK_INTERVAL_MINUTES = 1;  // AFK检测间隔：1分钟
 const MAX_SESSION_DURATION_MS = 12 * 3600 * 1000; // 最大单会话时长：12小时（防止Service Worker休眠导致的僵尸会话）
+const SESSION_CAP_MS = 60 * 60 * 1000; // 单会话有效时长上限：60分钟，剔除睡眠/僵尸期间虚增时长
 
 // ==================== IndexedDB 初始化 ====================
 function initDB() {
@@ -64,6 +65,26 @@ function normalizeCategory(cat) {
   cat = String(cat).trim();
   if (!cat || cat === '其它') return '其他';
   return cat;
+}
+
+// 将会话时长按小时切分，跨小时会话分配到各小时，确保每小时 ≤ 60 分钟
+function splitDurationByHour(startTime, duration) {
+  const result = {};
+  const start = new Date(startTime).getTime();
+  const dayStart = new Date(new Date(startTime).setHours(0, 0, 0, 0)).getTime();
+  const dayEnd = dayStart + 86400000;
+  let t = start;
+  let remaining = duration;
+  while (remaining > 0 && t < dayEnd) {
+    const hour = new Date(t).getHours();
+    const nextHour = new Date(t).setMinutes(0, 0, 0) + 3600000;
+    const segEnd = Math.min(t + remaining, nextHour, dayEnd);
+    const seg = segEnd - t;
+    if (seg > 0) result[hour] = (result[hour] || 0) + seg;
+    remaining -= seg;
+    t = segEnd;
+  }
+  return result;
 }
 
 // ==================== 今日统计数据缓存 ====================
@@ -398,16 +419,23 @@ async function getLastCategory(domain) {
 /**
  * 结束当前会话，保存到数据库
  */
-async function endCurrentSession(reason) {
+async function endCurrentSession(reason, effectiveEndOverride = null) {
   const { currentSession } = await chrome.storage.session.get('currentSession');
   if (!currentSession) return;
 
   const endTime = Date.now();
-  // AFK 触发时，idle 已持续 ≥ AFK_THRESHOLD，这段无输入时长不应计入浏览。
-  // 以 endTime - AFK_THRESHOLD 近似还原"最后一次有输入的时刻"作为有效结束点。
-  const effectiveEnd = (reason === 'afk')
-    ? Math.max(currentSession.startTime, endTime - AFK_THRESHOLD_SECONDS * 1000)
-    : endTime;
+  // 有效结束点：
+  // - override 优先（如睡眠唤醒后用睡眠前最后活跃时间，剔除休眠期间）
+  // - AFK 触发：endTime - AFK_THRESHOLD 近似还原最后一次有输入时刻
+  // - 其余：endTime
+  let effectiveEnd;
+  if (effectiveEndOverride != null) {
+    effectiveEnd = Math.max(currentSession.startTime, effectiveEndOverride);
+  } else if (reason === 'afk') {
+    effectiveEnd = Math.max(currentSession.startTime, endTime - AFK_THRESHOLD_SECONDS * 1000);
+  } else {
+    effectiveEnd = endTime;
+  }
   const duration = effectiveEnd - currentSession.startTime;
 
   // 立即移除 currentSession，防止 Service Worker 终止后重复计算
@@ -513,7 +541,7 @@ async function startSession(tabId, url, title, favicon) {
   try {
     const id = await saveSession(session);
     session.id = id;
-    await chrome.storage.session.set({ currentSession: session });
+    await chrome.storage.session.set({ currentSession: session, lastActiveTime: session.startTime });
     // 通知 content script 重置阅读深度指标（避免跨会话累积导致纯度超过100%）
     try {
       if (tabId) {
@@ -605,19 +633,21 @@ async function updateDailyStats(session) {
         hourlyDistribution: new Array(24).fill(0)
       };
 
-      stats.totalDuration += session.duration;
+      // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
+      const effDur = Math.min(session.duration, SESSION_CAP_MS);
+      stats.totalDuration += effDur;
       stats.pageCount += 1;
 
       // 更新域名统计
       const existing = stats.topDomains.find(d => d.domain === session.domain);
       if (existing) {
-        existing.duration += session.duration;
+        existing.duration += effDur;
         existing.visits = (existing.visits || 0) + 1;
         existing.category = normalizeCategory(session.category) || existing.category;
       } else {
         stats.topDomains.push({
           domain: session.domain,
-          duration: session.duration,
+          duration: effDur,
           visits: 1,
           category: normalizeCategory(session.category)
         });
@@ -626,11 +656,13 @@ async function updateDailyStats(session) {
 
       // 更新分类统计
       const cat = normalizeCategory(session.category);
-      stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + session.duration;
+      stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + effDur;
 
-      // 更新小时分布（存秒数）
-      const hour = new Date(session.startTime).getHours();
-      stats.hourlyDistribution[hour] = (stats.hourlyDistribution[hour] || 0) + Math.round(session.duration / 1000);
+      // 更新小时分布（存秒数，按小时切分，每小时 ≤ 60 分钟）
+      const byHour = splitDurationByHour(session.startTime, effDur);
+      Object.entries(byHour).forEach(([h, sec]) => {
+        stats.hourlyDistribution[+h] = (stats.hourlyDistribution[+h] || 0) + Math.round(sec / 1000);
+      });
 
       // 按时长降序排列 topDomains
       stats.topDomains.sort((a, b) => b.duration - a.duration);
@@ -684,19 +716,24 @@ async function recalculateDailyStats(date) {
   sessions.forEach(s => {
     if (!s.duration || s.duration <= 0) return;
     if (s.duration > MAX_SESSION_DURATION_MS) return; // 过滤异常超长会话
-    stats.totalDuration += s.duration;
+    // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
+    const effDur = Math.min(s.duration, SESSION_CAP_MS);
+    stats.totalDuration += effDur;
     stats.pageCount++;
     domainSet.add(s.domain);
 
     const cat = normalizeCategory(s.category);
-    stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + s.duration;
+    stats.categoryBreakdown[cat] = (stats.categoryBreakdown[cat] || 0) + effDur;
 
     domainMap[s.domain] = domainMap[s.domain] || { duration: 0, visits: 0 };
-    domainMap[s.domain].duration += s.duration;
+    domainMap[s.domain].duration += effDur;
     domainMap[s.domain].visits += 1;
 
-    const hour = new Date(s.startTime).getHours();
-    stats.hourlyDistribution[hour] = (stats.hourlyDistribution[hour] || 0) + Math.round(s.duration / 1000);
+    // 按小时切分（用裁剪后的有效时长），每小时 ≤ 60 分钟
+    const byHour2 = splitDurationByHour(s.startTime, effDur);
+    Object.entries(byHour2).forEach(([h, sec]) => {
+      stats.hourlyDistribution[+h] = (stats.hourlyDistribution[+h] || 0) + Math.round(sec / 1000);
+    });
   });
 
   stats.domainCount = domainSet.size;
@@ -905,6 +942,27 @@ chrome.runtime.onSuspend.addListener(() => {
   endCurrentSession('suspend');
 });
 
+// 闲置状态变化监听：比 alarm 更及时，能捕获系统睡眠/锁定
+chrome.idle.setDetectionInterval(AFK_THRESHOLD_SECONDS);
+chrome.idle.onStateChanged.addListener(async (state) => {
+  try {
+    if (state === 'idle' || state === 'locked') {
+      // 媒体播放豁免（看视频/听音频时无键鼠输入属正常消费）
+      if (await isMediaPlayingInActiveTab()) return;
+      await endCurrentSession('afk');
+    } else if (state === 'active') {
+      // 唤醒恢复活动：若当前会话跨越长时间（疑似系统睡眠），用睡眠前最后活跃时间结束，剔除休眠期间
+      const { currentSession, lastActiveTime } = await chrome.storage.session.get(['currentSession', 'lastActiveTime']);
+      if (currentSession && lastActiveTime && Date.now() - lastActiveTime > AFK_THRESHOLD_SECONDS * 1000 * 2) {
+        await endCurrentSession('afk', lastActiveTime + AFK_THRESHOLD_SECONDS * 1000);
+      }
+      await chrome.storage.session.set({ lastActiveTime: Date.now() });
+    }
+  } catch (e) {
+    console.error('[Trace] idle state change error:', e);
+  }
+});
+
 /**
  * 查询当前激活标签页是否正在播放媒体（视频/音频）。
  * 用于 AFK 豁免：看视频/听音频时无键鼠输入属于正常内容消费。
@@ -942,7 +1000,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           currentSession.maxScrollDepth = maxScrollDepth ?? 0;
           currentSession.visibleDuration = visibleDuration ?? 0;
           currentSession.contentLength = contentLength ?? 0;
-          await chrome.storage.session.set({ currentSession });
+          await chrome.storage.session.set({ currentSession, lastActiveTime: Date.now() });
         }
         sendResponse({ success: true });
         return;
@@ -1618,6 +1676,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         invalidateTodayStatsCache();
         await updateBadge();
         sendResponse({ success: true });
+      }
+
+      // ---- 重建历史统计（按会话时长上限 60min 重新聚合，修正睡眠/僵尸虚增）----
+      else if (request.type === 'recalculateStats') {
+        try {
+          const days = request.days || 30;
+          const now = new Date();
+          for (let i = 0; i < days; i++) {
+            const dt = new Date(now.getTime() - i * 86400000);
+            const ds = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+            await recalculateDailyStats(ds);
+          }
+          sendResponse({ success: true });
+        } catch (e) {
+          sendResponse({ success: false, error: e.message });
+        }
       }
 
       // ---- 获取设置 ----
