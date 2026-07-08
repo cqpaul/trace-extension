@@ -780,7 +780,7 @@ async function recalculateDailyStats(date) {
       };
     })
     .sort((a, b) => b.duration - a.duration)
-    .slice(0, 20);
+    .slice(0, 100); // 与 updateDailyStats 保持一致
 
   await new Promise((resolve, reject) => {
     const tx = db.transaction('dailyStats', 'readwrite');
@@ -1135,10 +1135,43 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               if (currentSession.date === today) {
                 const liveMs = Date.now() - currentSession.startTime;
                 if (liveMs > 0) {
-                  // 上限裁剪：防止 SW 休眠产生的僵尸会话导致实时时长膨胀（与保存时的 MAX_SESSION_DURATION_MS 一致）
-                  const safeLiveMs = Math.min(liveMs, MAX_SESSION_DURATION_MS);
+                  // 与已保存会话口径一致：60min 封顶
+                  const safeLiveMs = Math.min(liveMs, SESSION_CAP_MS);
                   // 返回副本，避免污染缓存
-                  const merged = { ...stats, totalDuration: (stats.totalDuration || 0) + safeLiveMs };
+                  const merged = { ...stats };
+                  merged.totalDuration = (stats.totalDuration || 0) + safeLiveMs;
+
+                  // 补偿分类分布
+                  const liveCat = normalizeCategory(currentSession.category);
+                  merged.categoryBreakdown = { ...(stats.categoryBreakdown || {}) };
+                  merged.categoryBreakdown[liveCat] = (merged.categoryBreakdown[liveCat] || 0) + safeLiveMs;
+
+                  // 补偿小时分布（按小时切分，存秒）
+                  const byHour = splitDurationByHour(currentSession.startTime, safeLiveMs);
+                  merged.hourlyDistribution = [...(stats.hourlyDistribution || new Array(24).fill(0))];
+                  Object.entries(byHour).forEach(([h, ms]) => {
+                    merged.hourlyDistribution[+h] = (merged.hourlyDistribution[+h] || 0) + Math.round(ms / 1000);
+                  });
+
+                  // 补偿热门站点
+                  if (currentSession.domain) {
+                    merged.topDomains = (stats.topDomains || []).map(d => ({ ...d }));
+                    const existing = merged.topDomains.find(d => d.domain === currentSession.domain);
+                    if (existing) {
+                      existing.duration = (existing.duration || 0) + safeLiveMs;
+                      existing.visits = (existing.visits || 0) + 1;
+                    } else {
+                      merged.topDomains.push({
+                        domain: currentSession.domain,
+                        duration: safeLiveMs,
+                        visits: 1,
+                        category: liveCat
+                      });
+                      merged.domainCount = (merged.domainCount || 0) + 1;
+                    }
+                    merged.topDomains.sort((a, b) => b.duration - a.duration);
+                  }
+
                   sendResponse({ stats: merged, liveSessionMs: safeLiveMs });
                   return;
                 }
@@ -1203,10 +1236,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           sessions.forEach(s => {
             const domain = s.domain;
             if (!domain) return;
+            // 与 dailyStats 口径对齐：过滤异常会话、60min 封顶
+            if (!s.duration || s.duration <= 0) return;
+            if (s.duration > MAX_SESSION_DURATION_MS) return;
+            const effDur = Math.min(s.duration, SESSION_CAP_MS);
             if (!map[domain]) {
               map[domain] = { domain, duration: 0, visits: 0, category: s.category || '其他', lastTime: 0 };
             }
-            map[domain].duration += (s.duration || 0);
+            map[domain].duration += effDur;
             map[domain].visits += 1;
             if (s.startTime > map[domain].lastTime) {
               map[domain].category = s.category || '其他';
@@ -1530,9 +1567,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               try {
                 const existing = existingMap[stats.date];
                 if (existing) {
-                  // 合并：累加总时长和页面数，合并域名列表
+                  // 合并：累加总时长，合并 pageUrlMap 去重计数
                   existing.totalDuration += stats.totalDuration || 0;
-                  existing.pageCount += stats.pageCount || 0;
+                  // 合并 pageUrlMap（去重），pageCount 重新计数
+                  if (stats.pageUrlMap) {
+                    if (!existing.pageUrlMap) existing.pageUrlMap = {};
+                    for (const url of Object.keys(stats.pageUrlMap)) {
+                      existing.pageUrlMap[url] = true;
+                    }
+                    existing.pageCount = Object.keys(existing.pageUrlMap).length;
+                  }
                   // 合并分类分布
                   for (const [cat, duration] of Object.entries(stats.categoryBreakdown || {})) {
                     existing.categoryBreakdown[cat] = (existing.categoryBreakdown[cat] || 0) + duration;
@@ -1541,19 +1585,21 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                   (stats.hourlyDistribution || []).forEach((seconds, h) => {
                     existing.hourlyDistribution[h] = (existing.hourlyDistribution[h] || 0) + seconds;
                   });
-                  // 合并域名（去重累加）
+                  // 合并域名（去重累加 duration + visits）
                   for (const d of stats.topDomains || []) {
                     const existingDomain = existing.topDomains.find(x => x.domain === d.domain);
                     if (existingDomain) {
-                      existingDomain.duration += d.duration;
+                      existingDomain.duration = (existingDomain.duration || 0) + (d.duration || 0);
+                      existingDomain.visits = (existingDomain.visits || 0) + (d.visits || 0);
                     } else {
-                      existing.topDomains.push(d);
+                      existing.topDomains.push({ ...d });
                     }
                   }
                   existing.topDomains.sort((a, b) => b.duration - a.duration);
-                  if (existing.topDomains.length > 20) {
-                    existing.topDomains = existing.topDomains.slice(0, 20);
+                  if (existing.topDomains.length > 100) {
+                    existing.topDomains = existing.topDomains.slice(0, 100);
                   }
+                  // domainCount 用去重后的唯一域名数，而非截断后的列表长度
                   existing.domainCount = existing.topDomains.length;
                   store.put(existing);
                 } else {

@@ -518,6 +518,7 @@
   // ==================== 日视图 ====================
   let currentDaySessions = [];
   let currentDayTopDomains = [];
+  let currentDayTotalDuration = 0;
   let currentDayFilterCat = null;
   let currentDayPages = [];        // 页面价值排行（全量，含评分）
   let dayPageSortMode = 'pvs';
@@ -546,6 +547,7 @@
 
     currentDaySessions = sessions || [];
     currentDayTopDomains = stats?.topDomains || [];
+    currentDayTotalDuration = stats?.totalDuration || 0;
 
     if (!stats || stats.totalDuration === 0) {
       document.getElementById('day-total').textContent = '0h 0m';
@@ -578,7 +580,7 @@
     setStatTrend(document.getElementById('day-pages-trend'), stats.pageCount || 0, prevStats.pageCount || 0, false);
 
     renderDayChart(currentDaySessions, stats.totalDuration);
-    renderDayDomainList(currentDayTopDomains);
+    renderDayDomainList(currentDayTopDomains, currentDayTotalDuration);
     renderDayPageRanking();
   }
 
@@ -691,17 +693,9 @@
           },
           tooltip: {
             ...getChartBaseOptions().plugins.tooltip,
-            footerFont: { weight: 'bold', size: 12 },
-            footerColor: cssVar('--color-text-primary', '#fff'),
-            footerMarginTop: 6,
             callbacks: {
               label: function(context) {
                 return context.dataset.label + ': ' + context.parsed.y + ' 分钟';
-              },
-              footer: function(tooltipItems) {
-                const cats = tooltipItems.filter(item => item.dataset.label !== '汇总');
-                const total = cats.reduce((sum, item) => sum + item.parsed.y, 0);
-                return '合计: ' + total + ' 分钟';
               }
             }
           }
@@ -710,13 +704,14 @@
     });
   }
 
-  function renderDayDomainList(topDomains) {
+  function renderDayDomainList(topDomains, totalDuration) {
     const container = document.getElementById('day-domain-list');
     if (!topDomains.length) {
       container.innerHTML = '<div class="empty-tip">无数据</div>';
       return;
     }
-    const total = topDomains.reduce((s, x) => s + x.duration, 0);
+    // 占比分母优先用 totalDuration（含所有域名），否则用列表之和（筛选场景）
+    const total = totalDuration || topDomains.reduce((s, x) => s + x.duration, 0);
     container.innerHTML = `
       <div class="table-row table-header">
         <span class="table-cell-rank">排名</span>
@@ -1255,7 +1250,7 @@
   function clearDayCategoryFilter() {
     currentDayFilterCat = null;
     document.getElementById('day-filter-bar').classList.add('hidden');
-    renderDayDomainList(currentDayTopDomains);
+    renderDayDomainList(currentDayTopDomains, currentDayTotalDuration);
     renderDayPageRanking();
 
     // 同步曲线图：恢复显示所有分类
