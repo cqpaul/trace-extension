@@ -17,3 +17,5 @@ Thumbs.db
 *.log
 .workbuddy/
 .claude/settings.local.json
+./dasai/
+dasai/

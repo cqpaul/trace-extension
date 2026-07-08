@@ -535,7 +535,7 @@
     const prevDateStr = formatDate(addDays(new Date(dateStr), -1));
     const [{ stats }, { sessions }, prevRes] = await Promise.all([
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
-      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 }),
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr }),
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: prevDateStr })
     ]);
     const prevStats = prevRes?.stats || {};

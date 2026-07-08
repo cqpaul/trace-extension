@@ -7533,6 +7533,18 @@ body {
 }
 .pvs-help-list strong { color: var(--color-text-primary); }
 
+.pvs-help-note {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.06);
+  border: 1px solid rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--color-text-tertiary);
+}
+.pvs-help-note strong { color: var(--color-text-secondary); }
+
 .pvs-weight-table {
   width: 100%;
   border-collapse: collapse;

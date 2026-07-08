@@ -12,6 +12,18 @@ const AFK_CHECK_INTERVAL_MINUTES = 1;  // AFK检测间隔：1分钟
 const MAX_SESSION_DURATION_MS = 12 * 3600 * 1000; // 最大单会话时长：12小时（防止Service Worker休眠导致的僵尸会话）
 const SESSION_CAP_MS = 60 * 60 * 1000; // 单会话有效时长上限：60分钟，剔除睡眠/僵尸期间虚增时长
 
+/** 规范化 URL（去除 hash），与 scoring.js 保持一致 */
+function normalizePageUrl(url) {
+  if (!url) return '';
+  try {
+    const u = new URL(url);
+    u.hash = '';
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 // ==================== IndexedDB 初始化 ====================
 function initDB() {
   return new Promise((resolve, reject) => {
@@ -628,15 +640,24 @@ async function updateDailyStats(session) {
         totalDuration: 0,
         domainCount: 0,
         pageCount: 0,
+        pageUrlMap: {},
         topDomains: [],
         categoryBreakdown: {},
         hourlyDistribution: new Array(24).fill(0)
       };
+      // 兼容旧数据：无 pageUrlMap 字段时初始化
+      if (!stats.pageUrlMap) stats.pageUrlMap = {};
 
       // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
       const effDur = Math.min(session.duration, SESSION_CAP_MS);
       stats.totalDuration += effDur;
-      stats.pageCount += 1;
+
+      // 按唯一规范化 URL 计数（与页面价值排行口径一致）
+      const nurl = normalizePageUrl(session.url);
+      if (nurl && !stats.pageUrlMap[nurl]) {
+        stats.pageUrlMap[nurl] = true;
+      }
+      stats.pageCount = Object.keys(stats.pageUrlMap).length;
 
       // 更新域名统计
       const existing = stats.topDomains.find(d => d.domain === session.domain);
@@ -705,6 +726,7 @@ async function recalculateDailyStats(date) {
     totalDuration: 0,
     domainCount: 0,
     pageCount: 0,
+    pageUrlMap: {},
     topDomains: [],
     categoryBreakdown: {},
     hourlyDistribution: new Array(24).fill(0)
@@ -719,7 +741,11 @@ async function recalculateDailyStats(date) {
     // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
     const effDur = Math.min(s.duration, SESSION_CAP_MS);
     stats.totalDuration += effDur;
-    stats.pageCount++;
+
+    // 按唯一规范化 URL 计数（与页面价值排行口径一致）
+    const nurl = normalizePageUrl(s.url);
+    if (nurl) stats.pageUrlMap[nurl] = true;
+
     domainSet.add(s.domain);
 
     const cat = normalizeCategory(s.category);
@@ -736,6 +762,7 @@ async function recalculateDailyStats(date) {
     });
   });
 
+  stats.pageCount = Object.keys(stats.pageUrlMap).length;
   stats.domainCount = domainSet.size;
   stats.topDomains = Object.entries(domainMap)
     .map(([domain, v]) => {
@@ -1133,7 +1160,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         req.onsuccess = () => {
           let sessions = req.result || [];
-          if (limit) sessions = sessions.slice(-limit);
+          // 仅在未指定日期（跨日查询）时截取最近 limit 条；
+          // 指定日期时返回全部会话，避免丢弃当日早期数据
+          if (limit && !date) sessions = sessions.slice(-limit);
           sendResponse({ sessions });
         };
         req.onerror = () => sendResponse({ sessions: [], error: req.error?.message });
