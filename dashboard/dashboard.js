@@ -29,6 +29,10 @@
   // 「其他」是全站兜底分类（background classify 的回退值），删除/改名会破坏归类回退逻辑，故一并锁定
   const FIXED_CATEGORIES = [...SYSTEM_CATEGORIES, '其他'];
 
+  // 与 background.js 对齐的时长阈值，确保日视图曲线与周视图热力图口径一致
+  const SESSION_CAP_MS = 60 * 60 * 1000;        // 单会话有效时长上限：60分钟
+  const MAX_SESSION_DURATION_MS = 12 * 3600 * 1000; // 异常会话过滤：12小时
+
   // 动态生成分类颜色（自定义颜色优先，其次预设 Token，最后名称哈希）
   function getCategoryColor(category) {
     // 优先读取用户自定义的颜色
@@ -587,12 +591,15 @@
 
     const hourlyByCat = {};
     (sessions || []).forEach(s => {
-      // 与后台 stats 口径对齐：排除零/负时长会话
+      // 与后台 dailyStats 口径对齐：排除零/负时长、异常超长会话
       if (!s.duration || s.duration <= 0) return;
+      if (s.duration > MAX_SESSION_DURATION_MS) return;
+      // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
+      const effDur = Math.min(s.duration, SESSION_CAP_MS);
       const cat = normalizeCategory(s.category);
       if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
       // 按小时切分：跨小时会话分配到各小时，每小时不超过 60 分钟
-      const byHour = splitDurationByHour(s.startTime, s.duration);
+      const byHour = splitDurationByHour(s.startTime, effDur);
       Object.entries(byHour).forEach(([h, ms]) => {
         hourlyByCat[cat][+h] += Math.round(ms / 60000);
       });
@@ -646,9 +653,16 @@
           },
           tooltip: {
             ...getChartBaseOptions().plugins.tooltip,
+            footerFont: { weight: 'bold', size: 12 },
+            footerColor: cssVar('--color-text-primary', '#fff'),
+            footerMarginTop: 6,
             callbacks: {
               label: function(context) {
                 return context.dataset.label + ': ' + context.parsed.y + ' 分钟';
+              },
+              footer: function(tooltipItems) {
+                const total = tooltipItems.reduce((sum, item) => sum + item.parsed.y, 0);
+                return '合计: ' + total + ' 分钟';
               }
             }
           }
@@ -1659,6 +1673,8 @@
   let currentSnippetDate = formatDate(new Date());
   let currentSnippetCatFilter = null; // 分类筛选（null = 全部）
   let currentSnippets = []; // 最近一次加载的碎片（含 _liveCategory），供分类筛选前端过滤
+  let currentSnippetsPage = 1;
+  let currentSnippetsPageSize = 5;
 
   async function loadSnippetsView() {
     try {
@@ -1675,6 +1691,7 @@
       });
       currentSnippets = list;
       currentSnippetCatFilter = null; // 重新加载时重置分类筛选
+      currentSnippetsPage = 1;
       renderSnippetCatFilter();
       applySnippetFilters();
     } catch (err) {
@@ -1706,6 +1723,7 @@
     wrap.querySelectorAll('.snippet-cat-chip').forEach(btn => {
       btn.addEventListener('click', () => {
         currentSnippetCatFilter = btn.dataset.cat || null;
+        currentSnippetsPage = 1;
         renderSnippetCatFilter();
         applySnippetFilters();
       });
@@ -1791,6 +1809,7 @@
     if (!snippets.length) {
       container.innerHTML = '<div class="empty-tip">暂无灵感碎片</div>';
       statsBar.textContent = '';
+      renderSnippetPagination(0, 0, 0, 1);
       return;
     }
 
@@ -1803,7 +1822,14 @@
     const topKeyword = Object.entries(keywordGroups).sort((a, b) => b[1] - a[1])[0];
     statsBar.textContent = `共 ${snippets.length} 条碎片${topKeyword ? ` · 最热主题：${topKeyword[0]}` : ''}`;
 
-    container.innerHTML = snippets.map(s => {
+    // 分页截取
+    const total = snippets.length;
+    const totalPages = Math.max(1, Math.ceil(total / currentSnippetsPageSize));
+    if (currentSnippetsPage > totalPages) currentSnippetsPage = 1;
+    const startIdx = (currentSnippetsPage - 1) * currentSnippetsPageSize;
+    const pageSnippets = snippets.slice(startIdx, startIdx + currentSnippetsPageSize);
+
+    container.innerHTML = pageSnippets.map(s => {
       const date = new Date(s.timestamp);
       const timeStr = `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
       const liveCat = s._liveCategory || normalizeCategory(s.category) || '其他';
@@ -1839,6 +1865,38 @@
         </div>
       `;
     }).join('');
+
+    renderSnippetPagination(startIdx + 1, startIdx + pageSnippets.length, total, totalPages);
+  }
+
+  /** 渲染灵感碎片分页控件 */
+  function renderSnippetPagination(from, to, total, totalPages) {
+    const wrap = document.getElementById('snippet-pagination');
+    if (!wrap) return;
+    if (total === 0) { wrap.innerHTML = ''; return; }
+    const sizes = [5, 10, 20];
+    const sizeOptions = sizes.map(s => `<option value="${s}" ${s === currentSnippetsPageSize ? 'selected' : ''}>${s} / 页</option>`).join('');
+    wrap.innerHTML = `
+      <span class="page-info">第 ${from}-${to} 条 · 共 ${total} 条</span>
+      <span class="page-spacer"></span>
+      <button class="page-btn" data-act="prev" ${currentSnippetsPage <= 1 ? 'disabled' : ''}>上一页</button>
+      <span class="page-num">第 ${currentSnippetsPage} / ${totalPages} 页</span>
+      <button class="page-btn" data-act="next" ${currentSnippetsPage >= totalPages ? 'disabled' : ''}>下一页</button>
+      <select class="page-size-select" title="每页显示">${sizeOptions}</select>
+    `;
+    wrap.querySelectorAll('.page-btn').forEach(b => {
+      b.addEventListener('click', () => {
+        if (b.dataset.act === 'prev' && currentSnippetsPage > 1) currentSnippetsPage--;
+        else if (b.dataset.act === 'next' && currentSnippetsPage < totalPages) currentSnippetsPage++;
+        applySnippetFilters();
+      });
+    });
+    const sizeSel = wrap.querySelector('.page-size-select');
+    if (sizeSel) sizeSel.addEventListener('change', e => {
+      currentSnippetsPageSize = parseInt(e.target.value, 10) || 10;
+      currentSnippetsPage = 1;
+      applySnippetFilters();
+    });
   }
 
   document.getElementById('snippet-list').addEventListener('click', async (e) => {
