@@ -599,9 +599,10 @@
       const cat = normalizeCategory(s.category);
       if (!hourlyByCat[cat]) hourlyByCat[cat] = new Array(24).fill(0);
       // 按小时切分：跨小时会话分配到各小时，每小时不超过 60 分钟
+      // 存毫秒，最后统一转分钟（避免逐条四舍五入导致与 dailyStats 不一致）
       const byHour = splitDurationByHour(s.startTime, effDur);
       Object.entries(byHour).forEach(([h, ms]) => {
-        hourlyByCat[cat][+h] += Math.round(ms / 60000);
+        hourlyByCat[cat][+h] += ms;
       });
     });
 
@@ -609,7 +610,7 @@
       const color = getCategoryColor(cat);
       return {
         label: cat,
-        data: hourlyByCat[cat],
+        data: hourlyByCat[cat].map(ms => Math.round(ms / 60000)),
         borderColor: color,
         backgroundColor: colorToRgba(color, 0.15),
         fill: true,
@@ -621,6 +622,40 @@
         pointHoverBorderColor: '#fff',
         pointHoverBorderWidth: 2
       };
+    });
+
+    // 汇总虚线（所有分类逐小时总和，先累加毫秒再转分钟，与 popup 口径一致）
+    const totalPerHour = new Array(24).fill(0);
+    Object.values(hourlyByCat).forEach(arr => {
+      arr.forEach((ms, i) => { totalPerHour[i] += ms; });
+    });
+    const brandColor = cssVar('--color-brand', '#FFE600');
+    const brandRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '255, 230, 0';
+    datasets.push({
+      label: '汇总',
+      data: totalPerHour.map(ms => Math.round(ms / 60000)),
+      borderColor: brandColor,
+      backgroundColor: function(ctx) {
+        const chart = ctx.chart;
+        const { ctx: canvasCtx, chartArea } = chart;
+        if (!chartArea) return 'rgba(' + brandRgb + ', 0.06)';
+        const gradient = canvasCtx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+        gradient.addColorStop(0, 'rgba(' + brandRgb + ', 0.10)');
+        gradient.addColorStop(1, 'rgba(' + brandRgb + ', 0)');
+        return gradient;
+      },
+      fill: true,
+      tension: 0.45,
+      borderWidth: 1.5,
+      borderDash: [3, 6],
+      borderDashOffset: 0,
+      pointRadius: 0,
+      pointHoverRadius: 5,
+      pointHoverBackgroundColor: brandColor,
+      pointHoverBorderColor: '#fff',
+      pointHoverBorderWidth: 2,
+      order: 999,
+      z: 10
     });
 
     chartInstances.day = new Chart(canvas, {
@@ -639,6 +674,9 @@
         plugins: {
           legend: {
             align: 'end',
+            labels: {
+              filter: function(item) { return item.text !== '汇总'; }
+            },
             onClick: (evt, legendItem, legend) => {
               const now = Date.now();
               const isDoubleClick = (now - lastLegendClickTime < 300);
@@ -661,7 +699,8 @@
                 return context.dataset.label + ': ' + context.parsed.y + ' 分钟';
               },
               footer: function(tooltipItems) {
-                const total = tooltipItems.reduce((sum, item) => sum + item.parsed.y, 0);
+                const cats = tooltipItems.filter(item => item.dataset.label !== '汇总');
+                const total = cats.reduce((sum, item) => sum + item.parsed.y, 0);
                 return '合计: ' + total + ' 分钟';
               }
             }
@@ -1203,11 +1242,11 @@
     renderDayDomainList(list);
     renderDayPageRanking();
 
-    // 同步曲线图：只显示选中分类，隐藏其他
+    // 同步曲线图：只显示选中分类和汇总虚线，隐藏其他
     const chart = chartInstances.day;
     if (chart) {
       chart.data.datasets.forEach(ds => {
-        ds.hidden = (ds.label !== cat);
+        ds.hidden = (ds.label !== cat && ds.label !== '汇总');
       });
       chart.update();
     }
@@ -6416,10 +6455,10 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
   // ==================== 今日印记 Badge ====================
 
   async function generateDailyBadge(dateStr) {
-    // 1. 获取当日数据
+    // 1. 获取当日数据（stats 已由 background.js 按统一口径预聚合）
     const [{ stats }, { sessions }] = await Promise.all([
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
-      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr })
     ]);
 
     if (!sessions || sessions.length === 0) {
@@ -6427,45 +6466,61 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
       return;
     }
 
-    // 2. 计算指标
-    const totalDuration = sessions.reduce((s, x) => s + (x.duration || 0), 0);
-    const domains = new Set(sessions.map(s => s.domain).filter(Boolean));
+    // 2. 计算指标（与 dailyStats 口径对齐：60min 封顶 + 12h 过滤）
+    const validSessions = sessions.filter(s =>
+      s.duration > 0 && s.duration <= MAX_SESSION_DURATION_MS
+    );
+
+    // 核心数字优先使用 stats 预聚合值，确保与概览页一致
+    const totalDuration = stats?.totalDuration || validSessions.reduce((s, x) => s + Math.min(x.duration || 0, SESSION_CAP_MS), 0);
+    const domainCount = stats?.domainCount || new Set(validSessions.map(s => s.domain).filter(Boolean)).size;
+    const pageCount = stats?.pageCount || 0;
+
     const catMap = {};
-    sessions.forEach(s => {
+    validSessions.forEach(s => {
       const cat = normalizeCategory(s.category);
-      catMap[cat] = (catMap[cat] || 0) + (s.duration || 0);
+      catMap[cat] = (catMap[cat] || 0) + Math.min(s.duration || 0, SESSION_CAP_MS);
     });
     const topCat = Object.entries(catMap).sort((a, b) => b[1] - a[1])[0]?.[0] || '其他';
 
     const hourMap = {};
-    sessions.forEach(s => {
-      const h = new Date(s.startTime).getHours();
-      hourMap[h] = (hourMap[h] || 0) + (s.duration || 0);
+    validSessions.forEach(s => {
+      const effDur = Math.min(s.duration || 0, SESSION_CAP_MS);
+      const byHour = splitDurationByHour(s.startTime, effDur);
+      Object.entries(byHour).forEach(([h, ms]) => {
+        hourMap[h] = (hourMap[h] || 0) + ms;
+      });
     });
     const peakHour = Object.entries(hourMap).sort((a, b) => b[1] - a[1])[0]?.[0] || '-';
 
-    const depthSessions = sessions.filter(s => (s.maxScrollDepth || 0) > 0);
+    const depthSessions = validSessions.filter(s => (s.maxScrollDepth || 0) > 0);
     const avgDepth = depthSessions.length > 0
       ? Math.round(depthSessions.reduce((sum, s) => sum + (s.maxScrollDepth || 0), 0) / depthSessions.length)
       : 0;
 
-    // 热门站点 Top3
-    const domainDurations = {};
-    sessions.forEach(s => {
-      const d = s.domain || '未知';
-      domainDurations[d] = (domainDurations[d] || 0) + (s.duration || 0);
-    });
-    const topDomains = Object.entries(domainDurations)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([domain, duration]) => ({ domain, duration }));
+    // 热门站点 Top3（优先使用 stats.topDomains，已按统一口径聚合，duration 单位为毫秒）
+    const topDomains = (stats?.topDomains || []).slice(0, 3).map(d => ({
+      domain: d.domain,
+      duration: d.duration
+    }));
+    if (topDomains.length === 0) {
+      const domainDurations = {};
+      validSessions.forEach(s => {
+        const d = s.domain || '未知';
+        domainDurations[d] = (domainDurations[d] || 0) + Math.min(s.duration || 0, SESSION_CAP_MS);
+      });
+      Object.entries(domainDurations)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .forEach(([domain, duration]) => topDomains.push({ domain, duration }));
+    }
 
     // 3. 渲染 Badge DOM
     renderBadgePreview({
       date: dateStr,
       totalDuration,
-      domainCount: domains.size,
-      pageCount: sessions.length,
+      domainCount,
+      pageCount,
       catMap,
       topCat,
       peakHour,
@@ -6558,10 +6613,12 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
       const dm = Math.floor(ds / 60);
       const dh = Math.floor(ds / 3600);
       const timeStr = dh > 0 ? `${dh}h${Math.floor((ds % 3600) / 60)}m` : `${dm}m`;
-      const rankColors = ['#3b82f6', '#8b5cf6', '#06b6d4'];
+      const themeColor = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim() || '#FFE600';
+      const themeColorRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '255, 230, 0';
+      const rankOpacities = ['0.25', '0.18', '0.12'];
       return `
         <div class="badge-domain-item">
-          <div class="badge-domain-rank" style="background:${rankColors[i] || '#64748b'}20;color:${rankColors[i] || '#64748b'};">${i + 1}</div>
+          <div class="badge-domain-rank" style="background:rgba(${themeColorRgb},${rankOpacities[i] || '0.1'});color:${themeColor};">${i + 1}</div>
           <div class="badge-domain-name">${escapeHtml(item.domain)}</div>
           <div class="badge-domain-time">${timeStr}</div>
         </div>
@@ -6583,17 +6640,17 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
 
         <div class="badge-hero">
           <span class="badge-hero-number">${heroNumber}</span><span class="badge-hero-unit">${heroUnit}</span>
-          <div class="badge-hero-meta">访问 ${data.domainCount} 站 · 浏览 ${data.pageCount} 页</div>
+          <div class="badge-hero-meta">浏览 ${data.domainCount} 网站 · ${data.pageCount} 页面</div>
         </div>
 
         <div class="badge-section">
-          <div class="badge-section-label">今日知识分布</div>
+          <div class="badge-section-label">今日分类分布</div>
           <div class="badge-cat-bar">${catBarHtml}</div>
           <div class="badge-cat-legend">${catLegendHtml}</div>
         </div>
 
         <div class="badge-section">
-          <div class="badge-section-label">24小时活跃图谱</div>
+          <div class="badge-section-label">24小时活跃分布</div>
           <div class="badge-heatmap">${heatCells}</div>
           <div class="badge-heat-labels"><span>00:00</span><span>12:00</span><span>23:00</span></div>
           <div class="badge-peak-hour">活跃高峰：${String(data.peakHour).padStart(2, '0')}:00</div>
@@ -6606,14 +6663,14 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
               <span class="badge-depth-value">${data.avgDepth}%</span>
             </div>
             <div class="badge-depth-info">
-              <div class="badge-depth-title">平均阅读深度</div>
+              <div class="badge-depth-title">平均滚动深度</div>
               <div class="badge-depth-desc">今日浏览页面的平均滚动深度</div>
             </div>
           </div>
         </div>
 
         <div class="badge-section">
-          <div class="badge-section-label">常驻站点 Top3</div>
+          <div class="badge-section-label">热门站点 Top3</div>
           <div class="badge-domain-list">${topDomainsHtml}</div>
         </div>
 
@@ -6635,10 +6692,16 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
 
   function getBadgeQuote(topCat) {
     const quotes = {
+      '工作': '高效专注，游刃有余',
+      '学习': '今日所学，皆为来日之基',
       '开发': '代码是今日的主旋律',
-      'AI': '与AI深度对话的一天',
+      '娱乐': '劳逸结合，自在从容',
+      '社交': '连接世界，分享每一刻',
+      '新闻': '眼观六路，知天下事',
+      '购物': '精挑细选，理性消费',
+      'AI': '与 AI 深度对话的一天',
       '文档': '在知识的海洋里深潜',
-      '监控': '眼观六路，稳如磐石',
+      '监控': '稳如磐石，洞察秋毫',
       '其他': '探索不止，发现无限'
     };
     return quotes[topCat] || quotes['其他'];

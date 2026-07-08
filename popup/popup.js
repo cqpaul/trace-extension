@@ -57,6 +57,7 @@
     topCategoryName: document.getElementById('top-category-name'),
     categoryLegend: document.getElementById('category-legend'),
     topDomainsList: document.getElementById('top-domains-list'),
+    activityCurve: document.getElementById('activity-curve'),
     btnTheme: document.getElementById('btn-theme'),
     btnDashboard: document.getElementById('btn-dashboard'),
     btnOpenDashboard: document.getElementById('btn-open-dashboard'),
@@ -207,6 +208,105 @@
     }).join('');
   }
 
+  // ==================== 活跃曲线 ====================
+
+  let activityChart = null;
+
+  function renderActivityCurve(hourlyDistribution) {
+    if (!els.activityCurve || typeof Chart === 'undefined') return;
+
+    // 销毁旧实例
+    if (activityChart) {
+      activityChart.destroy();
+      activityChart = null;
+    }
+
+    const raw = Array.isArray(hourlyDistribution) ? hourlyDistribution : new Array(24).fill(0);
+    // 秒 → 分钟
+    const minutes = raw.map(function (s) { return Math.round((s || 0) / 60); });
+    const maxVal = Math.max.apply(null, minutes.concat([1]));
+    const brandColor = getComputedStyle(document.documentElement).getPropertyValue('--color-brand').trim() || '#FFE600';
+    const brandRgb = getComputedStyle(document.documentElement).getPropertyValue('--theme-color-rgb').trim() || '255, 230, 0';
+    const textTertiary = getComputedStyle(document.documentElement).getPropertyValue('--color-text-tertiary').trim() || 'rgba(148,163,184,0.5)';
+    const borderSubtle = getComputedStyle(document.documentElement).getPropertyValue('--color-border-subtle').trim() || 'rgba(255,255,255,0.06)';
+    const bgSurface = getComputedStyle(document.documentElement).getPropertyValue('--color-bg-surface').trim() || '#0f1729';
+
+    // 当前小时高亮
+    const currentHour = new Date().getHours();
+
+    activityChart = new Chart(els.activityCurve, {
+      type: 'line',
+      data: {
+        labels: Array.from({ length: 24 }, function (_, i) { return i; }),
+        datasets: [{
+          data: minutes,
+          borderColor: brandColor,
+          backgroundColor: 'rgba(' + brandRgb + ', 0.12)',
+          fill: true,
+          tension: 0.4,
+          borderWidth: 1.5,
+          pointRadius: minutes.map(function (_, i) { return i === currentHour ? 3 : 0; }),
+          pointBackgroundColor: brandColor,
+          pointBorderColor: bgSurface,
+          pointBorderWidth: 1.5,
+          pointHoverRadius: 4,
+          pointHoverBackgroundColor: brandColor,
+          pointHoverBorderColor: '#fff',
+          pointHoverBorderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 600 },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: bgSurface,
+            titleColor: '#fff',
+            bodyColor: 'rgba(255,255,255,0.8)',
+            borderColor: borderSubtle,
+            borderWidth: 1,
+            padding: 8,
+            cornerRadius: 6,
+            displayColors: false,
+            callbacks: {
+              title: function (items) { return items[0].dataIndex + ':00 - ' + items[0].dataIndex + ':59'; },
+              label: function (ctx) { return ctx.parsed.y + ' 分钟'; }
+            }
+          }
+        },
+        scales: {
+          x: {
+            ticks: {
+              color: textTertiary,
+              font: { size: 9 },
+              maxTicksLimit: 7,
+              callback: function (val, idx) {
+                const h = this.getLabelForValue(val);
+                return idx % 4 === 0 ? h + '时' : '';
+              }
+            },
+            grid: { color: borderSubtle, drawTicks: false },
+            border: { display: false }
+          },
+          y: {
+            beginAtZero: true,
+            max: Math.ceil(maxVal * 1.2),
+            ticks: {
+              color: textTertiary,
+              font: { size: 9 },
+              maxTicksLimit: 3,
+              callback: function (val) { return val + 'm'; }
+            },
+            grid: { color: borderSubtle, drawTicks: false },
+            border: { display: false }
+          }
+        }
+      }
+    });
+  }
+
   // ==================== 数据加载 ====================
 
   async function loadTodayData() {
@@ -227,6 +327,7 @@
 
       renderOverview(stats);
       renderDonutChart(stats.categoryBreakdown, stats.totalDuration);
+      renderActivityCurve(stats.hourlyDistribution);
       renderTopDomains(stats.topDomains);
     } catch (err) {
       console.error('[Trace Popup] Load failed:', err);

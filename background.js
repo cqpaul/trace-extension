@@ -648,6 +648,11 @@ async function updateDailyStats(session) {
       // 兼容旧数据：无 pageUrlMap 字段时初始化
       if (!stats.pageUrlMap) stats.pageUrlMap = {};
 
+      // 过滤异常超长会话（与 recalculateDailyStats 口径对齐）
+      if (session.duration > MAX_SESSION_DURATION_MS) {
+        store.put(stats);
+        return;
+      }
       // 单会话有效时长上限 60min，剔除睡眠/僵尸期间虚增时长
       const effDur = Math.min(session.duration, SESSION_CAP_MS);
       stats.totalDuration += effDur;

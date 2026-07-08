@@ -4429,9 +4429,9 @@ body {
   position: relative;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 140% 90% at 30% 15%, rgba(59, 130, 246, 0.18) 0%, transparent 55%),
-    radial-gradient(ellipse 120% 70% at 75% 85%, rgba(139, 92, 246, 0.14) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 50% at 50% 50%, rgba(59, 130, 246, 0.06) 0%, transparent 60%),
+    radial-gradient(ellipse 140% 90% at 30% 15%, rgba(var(--theme-color-rgb, 255, 230, 0), 0.15) 0%, transparent 55%),
+    radial-gradient(ellipse 120% 70% at 75% 85%, rgba(var(--theme-color-rgb, 255, 230, 0), 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse 80% 50% at 50% 50%, rgba(var(--theme-color-rgb, 255, 230, 0), 0.04) 0%, transparent 60%),
     linear-gradient(170deg, #0b1220 0%, #060d1a 40%, #020617 100%);
   font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
   color: #fff;
@@ -4464,7 +4464,7 @@ body {
   width: 600px;
   height: 600px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(59, 130, 246, 0.18) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(var(--theme-color-rgb, 255, 230, 0), 0.15) 0%, transparent 70%);
   pointer-events: none;
   z-index: 0;
 }
@@ -4495,14 +4495,14 @@ body {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  background: linear-gradient(135deg, var(--theme-color, #FFE600), var(--theme-color-dark, #B8A000));
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 22px;
   font-weight: 700;
-  color: #fff;
-  box-shadow: 0 4px 20px rgba(59, 130, 246, 0.35);
+  color: #121212;
+  box-shadow: 0 4px 20px rgba(var(--theme-color-rgb, 255, 230, 0), 0.3);
 }
 
 .badge-brand-text {
@@ -4528,7 +4528,7 @@ body {
   font-weight: 800;
   letter-spacing: -1px;
   margin-bottom: 10px;
-  background: linear-gradient(135deg, #fff 0%, #60a5fa 60%, #a78bfa 100%);
+  background: linear-gradient(135deg, #fff 0%, var(--theme-color-light, #FFEC4D) 60%, var(--theme-color, #FFE600) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -4592,7 +4592,7 @@ body {
   width: 4px;
   height: 18px;
   border-radius: 2px;
-  background: linear-gradient(180deg, #3b82f6, #8b5cf6);
+  background: linear-gradient(180deg, var(--theme-color, #FFE600), var(--theme-color-dark, #B8A000));
 }
 
 .badge-cat-bar {
@@ -4650,14 +4650,14 @@ body {
 .badge-heat-cell {
   flex: 1;
   border-radius: 4px 4px 0 0;
-  background: rgba(59, 130, 246, 0.12);
+  background: rgba(var(--theme-color-rgb, 255, 230, 0), 0.1);
   transition: all 0.3s ease;
   position: relative;
 }
 
 .badge-heat-cell.active {
-  background: linear-gradient(180deg, rgba(59, 130, 246, 0.7), rgba(139, 92, 246, 0.4));
-  box-shadow: 0 0 12px rgba(59, 130, 246, 0.25);
+  background: linear-gradient(180deg, rgba(var(--theme-color-rgb, 255, 230, 0), 0.7), rgba(var(--theme-color-rgb, 255, 230, 0), 0.3));
+  box-shadow: 0 0 12px rgba(var(--theme-color-rgb, 255, 230, 0), 0.25);
 }
 
 .badge-heat-labels {
@@ -4670,7 +4670,7 @@ body {
 
 .badge-peak-hour {
   font-size: 20px;
-  color: rgba(96, 165, 250, 0.85);
+  color: var(--theme-color-light, #FFEC4D);
   font-weight: 600;
   margin-top: 12px;
 }
@@ -4690,7 +4690,7 @@ body {
   flex-shrink: 0;
   background: conic-gradient(
     from 0deg,
-    #3b82f6 var(--depth-deg, 0deg),
+    var(--theme-color, #FFE600) var(--depth-deg, 0deg),
     rgba(255, 255, 255, 0.06) var(--depth-deg, 0deg)
   );
   display: flex;
@@ -4750,7 +4750,7 @@ body {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(59, 130, 246, 0.5), transparent);
+  background: linear-gradient(90deg, transparent, rgba(var(--theme-color-rgb, 255, 230, 0), 0.5), transparent);
 }
 
 .badge-quote-text {
@@ -4786,13 +4786,13 @@ body {
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+  background: linear-gradient(135deg, var(--theme-color, #FFE600), var(--theme-color-dark, #B8A000));
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: 18px;
   font-weight: 700;
-  color: #fff;
+  color: #121212;
 }
 
 .badge-footer-text {
