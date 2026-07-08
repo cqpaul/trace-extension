@@ -504,6 +504,12 @@
   let currentDaySessions = [];
   let currentDayTopDomains = [];
   let currentDayFilterCat = null;
+  let currentDayPages = [];        // 页面价值排行（全量，含评分）
+  let dayPageSortMode = 'pvs';
+  let dayPageLimit = 10;
+  let currentWeekPages = [];
+  let weekPageSortMode = 'pvs';
+  let weekPageLimit = 20;
 
   async function loadDayView(dateStr) {
     currentDayFilterCat = null;
@@ -540,6 +546,7 @@
       const sumEl = document.getElementById('day-chart-summary');
       if (sumEl) sumEl.textContent = '';
       document.getElementById('day-domain-list').innerHTML = '<div class="empty-tip">当日无数据</div>';
+      document.getElementById('day-page-list').innerHTML = '<div class="empty-tip">暂无足够的浏览记录生成页面排名</div>';
       return;
     }
 
@@ -557,6 +564,7 @@
 
     renderDayChart(currentDaySessions, stats.totalDuration);
     renderDayDomainList(currentDayTopDomains);
+    renderDayPageRanking();
   }
 
   let lastLegendClickTime = 0;
@@ -703,6 +711,210 @@
         if (row) el.style.width = row.dataset.pct + '%';
       });
     }));
+  }
+
+  // ==================== 页面价值排行 ====================
+
+  /**
+   * 渲染页面价值排行表（日/周通用）
+   * @param {string} containerId - 容器元素 ID
+   * @param {Array} pages - 页面数组（已计算 PVS）
+   * @param {string} sortMode - 排序模式 pvs/duration/depth
+   * @param {number} limit - 显示条数
+   */
+  function renderPageRankingTable(containerId, pages, sortMode, limit) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+
+    if (!pages || pages.length === 0) {
+      container.innerHTML = '<div class="empty-tip">暂无足够的浏览记录生成页面排名</div>';
+      return;
+    }
+
+    // 排序
+    const sorted = [...pages];
+    if (sortMode === 'duration') {
+      sorted.sort((a, b) => b.totalDuration - a.totalDuration);
+    } else if (sortMode === 'depth') {
+      sorted.sort((a, b) => b.maxScrollDepth - a.maxScrollDepth);
+    } else {
+      sorted.sort((a, b) => b.pvs - a.pvs);
+    }
+
+    const display = sorted.slice(0, limit);
+    const total = sorted.length;
+
+    container.innerHTML = `
+      <div class="table-row table-header page-rank-header">
+        <span class="table-cell-rank">#</span>
+        <span class="page-cell-info">页面</span>
+        <span class="page-cell-score">评分</span>
+        <span class="page-cell-depth">深度</span>
+        <span class="page-cell-duration">时长</span>
+        <span class="page-cell-visits">次数</span>
+      </div>
+      ${display.map((p, i) => {
+        const tier = TraceScoring.getScoreTier(p.pvs);
+        const color = getCategoryColor(p.category || '其他');
+        const faviconHtml = p.favicon
+          ? `<img class="page-favicon" src="${escapeAttr(p.favicon)}" alt="" data-favicon>`
+          : `<span class="page-favicon-icon" style="color:${color}">${TraceIcons.iconHTML('book', 14)}</span>`;
+        const displayTitle = p.title.length > 80 ? p.title.slice(0, 80) + '…' : p.title;
+        return `
+          <div class="table-row page-rank-row" data-nurl="${escapeAttr(p.normalizedUrl)}" data-pvs="${p.pvs}" style="--pct:0%">
+            <span class="table-cell-rank ${i < 3 ? 'top' : ''}">${i + 1}</span>
+            <span class="page-cell-info">
+              ${faviconHtml}
+              <span class="page-info-text">
+                <span class="page-title" title="${escapeAttr(p.title)}">${escapeHtml(displayTitle)}</span>
+                <span class="page-domain">${escapeHtml(p.domain)}</span>
+              </span>
+              <span class="page-tier-tag ${tier.cls}">${tier.label}</span>
+            </span>
+            <span class="page-cell-score">
+              <span class="score-value ${tier.cls}">${p.pvs.toFixed(1)}</span>
+              <span class="score-bar-track"><span class="score-bar-fill ${tier.cls}" style="width:0%"></span></span>
+            </span>
+            <span class="page-cell-depth">
+              <span class="depth-label">${p.maxScrollDepth}%</span>
+              <span class="depth-bar-track"><span class="depth-bar-fill" style="width:0%"></span></span>
+            </span>
+            <span class="page-cell-duration">${formatDuration(p.totalDuration)}</span>
+            <span class="page-cell-visits">${p.visitCount}</span>
+          </div>
+          <div class="page-rank-detail hidden" data-nurl="${escapeAttr(p.normalizedUrl)}"></div>
+        `;
+      }).join('')}
+      ${total > limit ? `<div class="page-rank-footer"><button class="btn-text page-rank-showall" data-total="${total}">查看全部 ${total} 个页面 →</button></div>` : ''}
+    `;
+
+    // 评分进度条 + 深度条展开动画
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      container.querySelectorAll('.page-rank-row[data-pvs]').forEach(row => {
+        const pvs = parseFloat(row.dataset.pvs) || 0;
+        const scoreFill = row.querySelector('.score-bar-fill');
+        if (scoreFill) scoreFill.style.width = Math.min(pvs, 100) + '%';
+        const depthFill = row.querySelector('.depth-bar-fill');
+        if (depthFill) {
+          const depthLabel = row.querySelector('.depth-label');
+          const depth = depthLabel ? parseInt(depthLabel.textContent, 10) : 0;
+          depthFill.style.width = Math.min(depth, 100) + '%';
+        }
+      });
+    }));
+
+    // favicon 加载失败时替换为默认图标（避免 CSP 拦截内联 onerror）
+    container.querySelectorAll('img[data-favicon]').forEach(img => {
+      img.addEventListener('error', () => {
+        const span = document.createElement('span');
+        span.className = 'page-favicon-icon';
+        span.innerHTML = TraceIcons.iconHTML('book', 14);
+        img.replaceWith(span);
+      });
+    });
+
+    // 行点击：展开/折叠会话详情
+    container.querySelectorAll('.page-rank-row').forEach(row => {
+      row.addEventListener('click', () => {
+        const nurl = row.dataset.nurl;
+        const detail = Array.from(container.querySelectorAll('.page-rank-detail'))
+          .find(el => el.dataset.nurl === nurl);
+        if (!detail) return;
+        if (!detail.classList.contains('hidden')) {
+          // 折叠
+          detail.classList.add('hidden');
+          row.classList.remove('expanded');
+          return;
+        }
+        // 展开
+        row.classList.add('expanded');
+        detail.classList.remove('hidden');
+        if (!detail.innerHTML) {
+          const page = pages.find(p => p.normalizedUrl === nurl);
+          if (page) detail.innerHTML = buildPageDetailHtml(page);
+        }
+      });
+    });
+
+    // "查看全部"按钮
+    const showAllBtn = container.querySelector('.page-rank-showall');
+    if (showAllBtn) {
+      showAllBtn.addEventListener('click', () => {
+        const total = parseInt(showAllBtn.dataset.total, 10) || 0;
+        if (containerId === 'day-page-list') {
+          dayPageLimit = Math.min(total, 100);
+          const select = document.getElementById('day-page-limit');
+          if (select) select.value = String(dayPageLimit);
+          renderPageRankingTable('day-page-list', currentDayPages, dayPageSortMode, dayPageLimit);
+        } else {
+          weekPageLimit = Math.min(total, 200);
+          const select = document.getElementById('week-page-limit');
+          if (select) select.value = String(weekPageLimit);
+          renderPageRankingTable('week-page-list', currentWeekPages, weekPageSortMode, weekPageLimit);
+        }
+      });
+    }
+  }
+
+  /**
+   * 构建行展开的会话详情 HTML
+   */
+  function buildPageDetailHtml(page) {
+    const sessions = (page.sessions || []).slice().sort((a, b) => (b.startTime || 0) - (a.startTime || 0));
+    const avgDepth = sessions.length > 0
+      ? Math.round(sessions.reduce((s, x) => s + (x.maxScrollDepth || 0), 0) / sessions.length)
+      : 0;
+    const sessionRows = sessions.map(s => {
+      const tier = TraceScoring.getScoreTier(TraceScoring.calculatePVS(
+        s.visibleDuration, s.duration, s.maxScrollDepth, s.pageType
+      ).pvs);
+      const time = new Date(s.startTime || 0);
+      const timeStr = `${String(time.getHours()).padStart(2, '0')}:${String(time.getMinutes()).padStart(2, '0')}`;
+      const dateStr = s.date || '';
+      return `
+        <div class="page-detail-session">
+          <span class="ds-time">${dateStr ? dateStr.slice(5) + ' ' : ''}${timeStr}</span>
+          <span class="ds-duration">${formatDuration(s.duration || 0)}</span>
+          <span class="ds-depth">深度 ${s.maxScrollDepth || 0}%</span>
+          <span class="ds-tier ${tier.cls}">${tier.label}</span>
+        </div>
+      `;
+    }).join('');
+
+    return `
+      <div class="page-detail-inner">
+        <div class="page-detail-summary">
+          <span>汇总：总时长 <strong>${formatDuration(page.totalDuration)}</strong></span>
+          <span>最大深度 <strong>${page.maxScrollDepth}%</strong></span>
+          <span>平均深度 <strong>${avgDepth}%</strong></span>
+          <span>访问 <strong>${page.visitCount} 次</strong></span>
+          <a href="${escapeAttr(page.url)}" target="_blank" rel="noopener" class="btn-text page-detail-open">打开页面 ↗</a>
+        </div>
+        ${sessionRows ? `<div class="page-detail-sessions">${sessionRows}</div>` : ''}
+      </div>
+    `;
+  }
+
+  /**
+   * 计算并渲染日视图页面排行
+   */
+  function renderDayPageRanking() {
+    const sessions = currentDayFilterCat
+      ? currentDaySessions.filter(s => normalizeCategory(s.category) === currentDayFilterCat)
+      : currentDaySessions;
+    currentDayPages = TraceScoring.aggregateAndScore(sessions);
+    renderPageRankingTable('day-page-list', currentDayPages, dayPageSortMode, dayPageLimit);
+  }
+
+  /**
+   * 计算并渲染周视图页面排行
+   */
+  function renderWeekPageRanking(allSessions) {
+    const sessions = currentWeekFilterCat
+      ? allSessions.filter(s => normalizeCategory(s.category) === currentWeekFilterCat)
+      : allSessions;
+    currentWeekPages = TraceScoring.aggregateAndScore(sessions);
+    renderPageRankingTable('week-page-list', currentWeekPages, weekPageSortMode, weekPageLimit);
   }
 
   // 域名详情弹窗
@@ -970,6 +1182,7 @@
       .sort((a, b) => b.duration - a.duration);
 
     renderDayDomainList(list);
+    renderDayPageRanking();
 
     // 同步柱状图：只显示选中分类，隐藏其他
     const chart = chartInstances.day;
@@ -985,6 +1198,7 @@
     currentDayFilterCat = null;
     document.getElementById('day-filter-bar').classList.add('hidden');
     renderDayDomainList(currentDayTopDomains);
+    renderDayPageRanking();
 
     // 同步柱状图：恢复显示所有分类
     const chart = chartInstances.day;
@@ -1020,14 +1234,18 @@
     const prevDates = [];
     for (let i = 0; i < 7; i++) prevDates.push(formatDate(addDays(prevStart, i)));
 
-    const [statsList, prevStatsList] = await Promise.all([
+    const [statsList, prevStatsList, weekSessionResults] = await Promise.all([
       Promise.all(dates.map(d =>
         chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
       )),
       Promise.all(prevDates.map(d =>
         chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+      )),
+      Promise.all(dates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getSessions', date: d }).then(r => r.sessions || [])
       ))
     ]);
+    const allWeekSessions = weekSessionResults.flat();
 
     // 计算统计卡片
     let totalDuration = 0;
@@ -1084,6 +1302,7 @@
     renderWeekChart(statsList, dates);
     renderWeekPie(statsList);
     renderWeekHeatmap(statsList, dates);
+    renderWeekPageRanking(allWeekSessions);
   }
 
   function applyWeekCategoryFilter(cat) {
@@ -1112,6 +1331,11 @@
     // 周视图已用热力图替代域名排行，此处仅当容器存在时同步
     const filtered = currentWeekTopDomains.filter(d => (d.category || '其他') === cat);
     renderWeekDomainList(filtered);
+    // 同步页面排行筛选
+    if (currentWeekPages.length > 0) {
+      const filteredPages = currentWeekPages.filter(p => normalizeCategory(p.category) === cat);
+      renderPageRankingTable('week-page-list', filteredPages, weekPageSortMode, weekPageLimit);
+    }
   }
 
   function clearWeekCategoryFilter() {
@@ -1137,6 +1361,8 @@
     }
     // 恢复域名排行
     renderWeekDomainList(currentWeekTopDomains);
+    // 恢复页面排行
+    renderPageRankingTable('week-page-list', currentWeekPages, weekPageSortMode, weekPageLimit);
   }
 
   function renderWeekChart(statsList, dates) {
@@ -3707,6 +3933,64 @@
   // 周视图筛选清除
   const wfcBtn = document.getElementById('week-filter-clear');
   if (wfcBtn) wfcBtn.addEventListener('click', clearWeekCategoryFilter);
+
+  // 页面价值排行 — 排序/数量控制
+  document.getElementById('day-page-sort').addEventListener('change', (e) => {
+    dayPageSortMode = e.target.value;
+    renderPageRankingTable('day-page-list', currentDayPages, dayPageSortMode, dayPageLimit);
+  });
+  document.getElementById('day-page-limit').addEventListener('change', (e) => {
+    dayPageLimit = parseInt(e.target.value, 10) || 10;
+    renderPageRankingTable('day-page-list', currentDayPages, dayPageSortMode, dayPageLimit);
+  });
+  const wpsSort = document.getElementById('week-page-sort');
+  if (wpsSort) wpsSort.addEventListener('change', (e) => {
+    weekPageSortMode = e.target.value;
+    renderPageRankingTable('week-page-list', currentWeekPages, weekPageSortMode, weekPageLimit);
+  });
+  const wpsLimit = document.getElementById('week-page-limit');
+  if (wpsLimit) wpsLimit.addEventListener('change', (e) => {
+    weekPageLimit = parseInt(e.target.value, 10) || 20;
+    renderPageRankingTable('week-page-list', currentWeekPages, weekPageSortMode, weekPageLimit);
+  });
+
+  // 页面价值排行 — 评分规则弹窗
+  const pvsHelpModal = document.getElementById('pvs-help-modal');
+  function openPvsHelp() { if (pvsHelpModal) pvsHelpModal.classList.remove('hidden'); }
+  function closePvsHelp() { if (pvsHelpModal) pvsHelpModal.classList.add('hidden'); }
+  const dayHelpBtn = document.getElementById('day-page-help');
+  if (dayHelpBtn) dayHelpBtn.addEventListener('click', openPvsHelp);
+  const weekHelpBtn = document.getElementById('week-page-help');
+  if (weekHelpBtn) weekHelpBtn.addEventListener('click', openPvsHelp);
+  const pvsHelpClose = document.getElementById('pvs-help-close');
+  if (pvsHelpClose) pvsHelpClose.addEventListener('click', closePvsHelp);
+  if (pvsHelpModal) pvsHelpModal.addEventListener('click', (e) => {
+    if (e.target === pvsHelpModal) closePvsHelp();
+  });
+
+  // 域名排行 — 说明弹窗
+  const domainHelpModal = document.getElementById('domain-help-modal');
+  function openDomainHelp() { if (domainHelpModal) domainHelpModal.classList.remove('hidden'); }
+  function closeDomainHelp() { if (domainHelpModal) domainHelpModal.classList.add('hidden'); }
+  const dayDomainHelpBtn = document.getElementById('day-domain-help');
+  if (dayDomainHelpBtn) dayDomainHelpBtn.addEventListener('click', openDomainHelp);
+  const domainHelpClose = document.getElementById('domain-help-close');
+  if (domainHelpClose) domainHelpClose.addEventListener('click', closeDomainHelp);
+  if (domainHelpModal) domainHelpModal.addEventListener('click', (e) => {
+    if (e.target === domainHelpModal) closeDomainHelp();
+  });
+
+  // 活跃热力图 — 说明弹窗
+  const heatmapHelpModal = document.getElementById('heatmap-help-modal');
+  function openHeatmapHelp() { if (heatmapHelpModal) heatmapHelpModal.classList.remove('hidden'); }
+  function closeHeatmapHelp() { if (heatmapHelpModal) heatmapHelpModal.classList.add('hidden'); }
+  const heatmapHelpBtn = document.getElementById('heatmap-help');
+  if (heatmapHelpBtn) heatmapHelpBtn.addEventListener('click', openHeatmapHelp);
+  const heatmapHelpClose = document.getElementById('heatmap-help-close');
+  if (heatmapHelpClose) heatmapHelpClose.addEventListener('click', closeHeatmapHelp);
+  if (heatmapHelpModal) heatmapHelpModal.addEventListener('click', (e) => {
+    if (e.target === heatmapHelpModal) closeHeatmapHelp();
+  });
 
   // ==================== 灵感碎片多选 ====================
   let selectedSnippetIds = new Set();

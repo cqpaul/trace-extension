@@ -16,3 +16,4 @@ Thumbs.db
 # Logs
 *.log
 .workbuddy/
+.claude/settings.local.json

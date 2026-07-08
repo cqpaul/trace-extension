@@ -127,7 +127,31 @@
           </div>
         </div>
         <div class="chart-card">
-          <h3>域名排行</h3>
+          <div class="chart-card-head">
+            <h3>页面价值排行</h3>
+            <button class="chart-help-btn icon-btn" id="day-page-help" title="评分计算规则"><span data-icon="info" data-size="16"></span></button>
+            <div class="page-rank-controls">
+              <select id="day-page-sort" class="page-rank-select">
+                <option value="pvs">按评分</option>
+                <option value="duration">按时长</option>
+                <option value="depth">按深度</option>
+              </select>
+              <select id="day-page-limit" class="page-rank-select">
+                <option value="10">Top 10</option>
+                <option value="20">Top 20</option>
+                <option value="50">Top 50</option>
+              </select>
+            </div>
+          </div>
+          <div id="day-page-list" class="page-rank-table">
+            <!-- 动态生成 -->
+          </div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3>域名排行</h3>
+            <button class="chart-help-btn icon-btn" id="day-domain-help" title="排行说明"><span data-icon="info" data-size="16"></span></button>
+          </div>
           <div id="day-filter-bar" class="filter-bar hidden">
             <span>当前只看「<strong id="day-filter-label"></strong>」分类</span>
             <button id="day-filter-clear" class="btn-text">清除筛选</button>
@@ -180,9 +204,31 @@
         <div class="chart-card">
           <div class="chart-card-head">
             <h3>活跃热力图</h3>
+            <button class="chart-help-btn icon-btn" id="heatmap-help" title="热力图说明"><span data-icon="info" data-size="16"></span></button>
             <span class="chart-summary">7 天 × 24 小时</span>
           </div>
           <div class="heatmap-wrap" id="week-heatmap" aria-label="本周活跃热力图"></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-card-head">
+            <h3>页面价值排行</h3>
+            <button class="chart-help-btn icon-btn" id="week-page-help" title="评分计算规则"><span data-icon="info" data-size="16"></span></button>
+            <div class="page-rank-controls">
+              <select id="week-page-sort" class="page-rank-select">
+                <option value="pvs">按评分</option>
+                <option value="duration">按时长</option>
+                <option value="depth">按深度</option>
+              </select>
+              <select id="week-page-limit" class="page-rank-select">
+                <option value="20">Top 20</option>
+                <option value="50">Top 50</option>
+                <option value="100">Top 100</option>
+              </select>
+            </div>
+          </div>
+          <div id="week-page-list" class="page-rank-table">
+            <!-- 动态生成 -->
+          </div>
         </div>
         </div>
 
@@ -845,6 +891,177 @@
     </div>
   </div>
 
+  <!-- 页面价值排行 — 评分计算规则弹窗 -->
+  <div id="pvs-help-modal" class="modal-overlay hidden">
+    <div class="modal-box pvs-help-box">
+      <div class="timeline-modal-header">
+        <h3>页面价值评分（PVS）计算规则</h3>
+        <button id="pvs-help-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
+      </div>
+      <div class="pvs-help-body">
+        <p class="pvs-help-intro">页面价值评分结合<strong>停留时间</strong>与<strong>滚动深度</strong>两个维度，计算出一个 0–100 的综合评分，帮助您快速识别真正深入阅读过的页面。</p>
+
+        <div class="pvs-help-section">
+          <h4>核心公式</h4>
+          <div class="pvs-formula">PVS = 100 × ( α×T + β×D + γ×T×D )</div>
+          <ul class="pvs-help-list">
+            <li><strong>T</strong> — 时间评分 [0,1]：对页面可见时长做对数归一化，5 分钟满分，超过不再加分</li>
+            <li><strong>D</strong> — 深度评分 [0,1]：对最大滚动深度做 0.8 次幂归一化，中段滚动小幅加权</li>
+            <li><strong>T×D</strong> — 交互项：两者同时高分时给予额外奖励；任一为 0 则归零，避免"开着没看"的页面获得高分</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>默认权重</h4>
+          <table class="pvs-weight-table">
+            <thead><tr><th>页面类型</th><th>时间 α</th><th>深度 β</th><th>交互 γ</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td>文章/文档</td><td>0.3</td><td>0.3</td><td>0.4</td><td>交互项最重要，鼓励"既久又深"</td></tr>
+              <tr><td>视频页</td><td>0.7</td><td>0.1</td><td>0.2</td><td>视频天然低滚动，以时间为主</td></tr>
+              <tr><td>搜索引擎</td><td>0.4</td><td>0.4</td><td>0.2</td><td>停留短深度浅属正常，均衡权重</td></tr>
+              <tr><td>图集</td><td>0.4</td><td>0.3</td><td>0.3</td><td>有一定滚动但时间也重要</td></tr>
+              <tr><td>其他/未识别</td><td>0.3</td><td>0.3</td><td>0.4</td><td>回退到默认权重</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>评分等级</h4>
+          <div class="pvs-tier-row">
+            <span class="page-tier-tag tier-deep">深读</span><span class="pvs-tier-range">80–100</span>
+            <span class="page-tier-tag tier-serious">认真</span><span class="pvs-tier-range">60–79</span>
+            <span class="page-tier-tag tier-normal">一般</span><span class="pvs-tier-range">40–59</span>
+            <span class="page-tier-tag tier-shallow">浅览</span><span class="pvs-tier-range">0–39</span>
+          </div>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>数据来源与过滤</h4>
+          <ul class="pvs-help-list">
+            <li>时间数据优先使用<strong>可见时长</strong>（页面在前台的时间），更精准；若无则回退至停留时长的 30%</li>
+            <li>深度数据取该页面<strong>最大滚动深度</strong>（历史最深一次）</li>
+            <li>同一 URL 的多次访问会自动聚合：时长求和、深度取最大值</li>
+            <li>停留时间低于 10 秒的页面不参与排名</li>
+            <li>URL 去除锚点后聚合，保留查询参数</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 域名排行 — 说明弹窗 -->
+  <div id="domain-help-modal" class="modal-overlay hidden">
+    <div class="modal-box pvs-help-box">
+      <div class="timeline-modal-header">
+        <h3>域名排行说明</h3>
+        <button id="domain-help-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
+      </div>
+      <div class="pvs-help-body">
+        <p class="pvs-help-intro">域名排行按<strong>停留时长</strong>降序排列，展示您在各个网站上花费的时间分布，帮助您了解"时间花在了哪些网站"。</p>
+
+        <div class="pvs-help-section">
+          <h4>排行规则</h4>
+          <ul class="pvs-help-list">
+            <li>同一域名的多次访问会自动汇总：时长求和、访问次数累计</li>
+            <li>排行默认按停留时长降序，前 3 名有特殊排名样式</li>
+            <li>占比条形图显示该域名占当日总时长的百分比</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>时长计算</h4>
+          <ul class="pvs-help-list">
+            <li>从切换到该标签页开始计时，切换走或关闭时结束</li>
+            <li>最短记录单位 <strong>5 秒</strong>，低于此不记录</li>
+            <li>单次会话上限 <strong>60 分钟</strong>，防止挂着不动的虚增时长</li>
+            <li><strong>AFK 检测</strong>：3 分钟无键鼠操作自动暂停计时（视频/音频播放时豁免）</li>
+            <li>跨小时的会话会按小时切分，分配到各时段</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>分类与筛选</h4>
+          <ul class="pvs-help-list">
+            <li>每个域名自动匹配分类（工作 / 学习 / 娱乐 / 新闻 / 其他），可在"域名管理"中修改</li>
+            <li>点击上方柱状图的<strong>图例</strong>可按分类筛选排行表</li>
+            <li>点击排行表中的域名可打开<strong>域名详情</strong>弹窗，查看 6 项深度指标</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>各列含义</h4>
+          <table class="pvs-weight-table">
+            <thead><tr><th>列名</th><th>说明</th></tr></thead>
+            <tbody>
+              <tr><td>排名</td><td>按时长降序的序号</td></tr>
+              <tr><td>域名</td><td>网站域名 + favicon 图标</td></tr>
+              <tr><td>时长</td><td>该域名当日累计停留时长</td></tr>
+              <tr><td>占比</td><td>占当日总浏览时长的百分比（进度条）</td></tr>
+              <tr><td>次数</td><td>当日访问该域名的会话数</td></tr>
+              <tr><td>分类</td><td>该域名所属的分类标签</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 活跃热力图 — 说明弹窗 -->
+  <div id="heatmap-help-modal" class="modal-overlay hidden">
+    <div class="modal-box pvs-help-box">
+      <div class="timeline-modal-header">
+        <h3>活跃热力图说明</h3>
+        <button id="heatmap-help-close" class="icon-btn"><span data-icon="x" data-size="18"></span></button>
+      </div>
+      <div class="pvs-help-body">
+        <p class="pvs-help-intro">活跃热力图以 <strong>7 天 × 24 小时</strong>的网格展示您一周的浏览活跃度，颜色越深表示该时段浏览时间越长，帮助您直观发现自己的活跃规律。</p>
+
+        <div class="pvs-help-section">
+          <h4>如何阅读</h4>
+          <ul class="pvs-help-list">
+            <li><strong>横轴</strong>：一天 24 个小时（0:00 ~ 23:00）</li>
+            <li><strong>纵轴</strong>：一周 7 天（周一 ~ 周日）</li>
+            <li><strong>颜色深浅</strong>：该时段的浏览时长，从浅（无活动）到深（高度活跃）</li>
+            <li>鼠标悬停可查看具体时段和时长</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>数据来源</h4>
+          <ul class="pvs-help-list">
+            <li>每小时汇总当日所有浏览会话的时长</li>
+            <li>跨小时的会话按实际跨越的小时段切分</li>
+            <li>时长统计遵循与域名排行相同的规则：5 秒最低、60 分钟上限、AFK 检测</li>
+            <li>每个格子最长计时 <strong>60 分钟</strong>（即满格为一整小时都在浏览）</li>
+          </ul>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>常见模式识别</h4>
+          <table class="pvs-weight-table">
+            <thead><tr><th>模式</th><th>可能含义</th></tr></thead>
+            <tbody>
+              <tr><td>工作日 9-12 / 14-18 深色</td><td>典型工作时间浏览</td></tr>
+              <tr><td>晚间 20-23 深色</td><td>下班后休闲浏览</td></tr>
+              <tr><td>凌晨 0-6 深色</td><td>熬夜浏览，建议关注作息</td></tr>
+              <tr><td>大范围浅色</td><td>该时段较少使用浏览器</td></tr>
+              <tr><td>周末整体偏浅</td><td>周末较少工作浏览</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pvs-help-section">
+          <h4>与其它视图的关系</h4>
+          <ul class="pvs-help-list">
+            <li>热力图展示的是<strong>时间维度</strong>的分布，而域名排行展示的是<strong>空间维度</strong>（哪些网站）的分布</li>
+            <li>页面价值排行则从<strong>内容深度</strong>维度补充——不仅看时间花在哪，还看是否真正阅读了</li>
+            <li>三者互补，共同构成完整的浏览行为画像</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
   <!-- Badge 预览容器（视口外渲染） -->
@@ -855,6 +1072,7 @@
   <script src="../lib/marked.min.js"></script>
   <script src="../lib/dompurify.min.js"></script>
   <script src="../lib/icons.js"></script>
+  <script src="../lib/scoring.js"></script>
   <script src="../theme.js"></script>
   <script src="dashboard.js"></script>
 </body>
