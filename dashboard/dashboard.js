@@ -49,6 +49,17 @@
     return `hsl(${hue}, 55%, 58%)`;
   }
 
+  /** 将任意 CSS 颜色转为带 alpha 的 rgba */
+  function colorToRgba(color, alpha) {
+    const d = document.createElement('div');
+    d.style.color = color;
+    document.body.appendChild(d);
+    const c = getComputedStyle(d).color;
+    document.body.removeChild(d);
+    const m = c.match(/\d+/g);
+    return m ? `rgba(${m[0]},${m[1]},${m[2]},${alpha})` : color;
+  }
+
   function normalizeCategory(cat) {
     if (!cat) return '其他';
     cat = String(cat).trim();
@@ -587,48 +598,40 @@
       });
     });
 
-    // 概览摘要：峰值时段（活跃时长与「当日总时长」卡片重复，此处不再展示）
-    const hourlyTotal = new Array(24).fill(0);
-    Object.values(hourlyByCat).forEach(arr => arr.forEach((v, h) => { hourlyTotal[h] += v; }));
-    const peakH = hourlyTotal.indexOf(Math.max(...hourlyTotal));
-    const hasData = hourlyTotal.some(v => v > 0);
-    const summaryEl = document.getElementById('day-chart-summary');
-    if (summaryEl) {
-      if (hasData && peakH >= 0) {
-        summaryEl.innerHTML =
-          `<span class="chart-summary-item">峰值时段 <strong>${String(peakH).padStart(2, '0')}:00</strong></span>`;
-      } else {
-        summaryEl.textContent = '';
-      }
-    }
-
-    const datasets = Object.keys(hourlyByCat).filter(c => hourlyByCat[c].some(v => v > 0)).map(cat => ({
-      label: cat,
-      data: hourlyByCat[cat],
-      backgroundColor: getCategoryColor(cat),
-      borderColor: chartSurfaceColor(),
-      borderWidth: 2,
-      borderSkipped: false,
-      borderRadius: 2,
-      barThickness: 'flex',
-      maxBarThickness: 20
-    }));
+    const datasets = Object.keys(hourlyByCat).filter(c => hourlyByCat[c].some(v => v > 0)).map(cat => {
+      const color = getCategoryColor(cat);
+      return {
+        label: cat,
+        data: hourlyByCat[cat],
+        borderColor: color,
+        backgroundColor: colorToRgba(color, 0.15),
+        fill: true,
+        tension: 0.4,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 5,
+        pointHoverBackgroundColor: color,
+        pointHoverBorderColor: '#fff',
+        pointHoverBorderWidth: 2
+      };
+    });
 
     chartInstances.day = new Chart(canvas, {
-      type: 'bar',
+      type: 'line',
       data: {
         labels: Array.from({ length: 24 }, (_, i) => `${i}时`),
         datasets
       },
       options: {
         ...getChartBaseOptions(),
+        interaction: { mode: 'index', intersect: false },
         scales: {
           ...getChartBaseOptions().scales,
-          x: { ...getChartBaseOptions().scales.x, stacked: true },
-          y: { ...getChartBaseOptions().scales.y, stacked: true, title: { display: true, text: '分钟', color: cssVar('--color-text-tertiary', 'rgba(148,163,184,0.5)') } }
+          y: { ...getChartBaseOptions().scales.y, title: { display: true, text: '分钟', color: cssVar('--color-text-tertiary', 'rgba(148,163,184,0.5)') } }
         },
         plugins: {
           legend: {
+            align: 'end',
             onClick: (evt, legendItem, legend) => {
               const now = Date.now();
               const isDoubleClick = (now - lastLegendClickTime < 300);
@@ -645,7 +648,7 @@
             ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
               label: function(context) {
-                return context.dataset.label + ': ' + context.parsed.y + ' Min';
+                return context.dataset.label + ': ' + context.parsed.y + ' 分钟';
               }
             }
           }
@@ -864,6 +867,7 @@
     const avgDepth = sessions.length > 0
       ? Math.round(sessions.reduce((s, x) => s + (x.maxScrollDepth || 0), 0) / sessions.length)
       : 0;
+    const catColor = getCategoryColor(page.category || '其他');
     const sessionRows = sessions.map(s => {
       const tier = TraceScoring.getScoreTier(TraceScoring.calculatePVS(
         s.visibleDuration, s.duration, s.maxScrollDepth, s.pageType
@@ -884,7 +888,8 @@
     return `
       <div class="page-detail-inner">
         <div class="page-detail-summary">
-          <span>汇总：总时长 <strong>${formatDuration(page.totalDuration)}</strong></span>
+          <span>分类 <span class="cat-tag" style="background:${catColor}22;color:${catColor}">${page.category || '其他'}</span></span>
+          <span>总时长 <strong>${formatDuration(page.totalDuration)}</strong></span>
           <span>最大深度 <strong>${page.maxScrollDepth}%</strong></span>
           <span>平均深度 <strong>${avgDepth}%</strong></span>
           <span>访问 <strong>${page.visitCount} 次</strong></span>
@@ -936,8 +941,8 @@
 
   function updateDomainModalLabels(scope) {
     const descMap = {
-      '今日': ['今日浏览累加', '独立会话计数', '时长÷次数', '滚动深度均值', '可见时长占比', '深度≥80%次数'],
-      '近30日': ['近30日累加', '近30日会话', '近30日平均', '近30日均值', '近30日均值', '近30日深度次数']
+      '今日': ['今日浏览累加', '访问次数', '时长÷次数', '滚动深度平均', '有效浏览时长占比', '深度阅读次数'],
+      '近30日': ['近30日累加', '近30日浏览次数', '近30日平均', '近30日平均', '近30日平均', '近30日深度阅读次数']
     };
     const labels = descMap[scope] || descMap['近30日'];
     document.querySelectorAll('#domain-modal-stats .stat-desc').forEach((el, i) => {
@@ -1184,7 +1189,7 @@
     renderDayDomainList(list);
     renderDayPageRanking();
 
-    // 同步柱状图：只显示选中分类，隐藏其他
+    // 同步曲线图：只显示选中分类，隐藏其他
     const chart = chartInstances.day;
     if (chart) {
       chart.data.datasets.forEach(ds => {
@@ -1200,7 +1205,7 @@
     renderDayDomainList(currentDayTopDomains);
     renderDayPageRanking();
 
-    // 同步柱状图：恢复显示所有分类
+    // 同步曲线图：恢复显示所有分类
     const chart = chartInstances.day;
     if (chart) {
       chart.data.datasets.forEach(ds => {
@@ -1445,7 +1450,7 @@
             ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
               label: function(context) {
-                return context.dataset.label + ': ' + context.parsed.y + ' Min';
+                return context.dataset.label + ': ' + context.parsed.y + ' 分钟';
               }
             }
           }
@@ -1506,7 +1511,7 @@
           tooltip: {
             ...getChartBaseOptions().plugins.tooltip,
             callbacks: {
-              label: (ctx) => `${ctx.label}: ${ctx.parsed.x} Min`
+              label: (ctx) => `${ctx.label}: ${ctx.parsed.x} 分钟`
             }
           }
         }
@@ -1796,7 +1801,7 @@
       });
     });
     const topKeyword = Object.entries(keywordGroups).sort((a, b) => b[1] - a[1])[0];
-    statsBar.textContent = `共 ${snippets.length} 条碎片${topKeyword ? ` · 最热主题: ${topKeyword[0]}` : ''}`;
+    statsBar.textContent = `共 ${snippets.length} 条碎片${topKeyword ? ` · 最热主题：${topKeyword[0]}` : ''}`;
 
     container.innerHTML = snippets.map(s => {
       const date = new Date(s.timestamp);
@@ -1967,7 +1972,7 @@
       URL.revokeObjectURL(url);
       showToast(`已导出 ${snippets.length} 条碎片（Markdown 格式）`);
     } catch (err) {
-      showToast('导出失败: ' + err.message, 'error');
+      showToast('导出失败：' + err.message, 'error');
     }
   }
 
@@ -2024,7 +2029,7 @@
       URL.revokeObjectURL(url);
       showToast(`已导出 ${snippets.length} 条碎片（CSV 格式）`);
     } catch (err) {
-      showToast('导出失败: ' + err.message, 'error');
+      showToast('导出失败：' + err.message, 'error');
     }
   }
 
@@ -2034,13 +2039,14 @@
     container.innerHTML = `
       <!-- Hero -->
       <div class="guide-hero">
-        <div class="guide-hero-badge">◉ Trace v1.4.0</div>
+        <div class="guide-hero-badge">◉ Trace（迹溯）v1.5.0</div>
         <div class="guide-hero-title">浏览时光，一目了然</div>
         <div class="guide-hero-subtitle">静默追踪 · 本地存储 · AI 洞察</div>
-        <div class="guide-hero-desc">Trace 在你浏览网页时自动记录每个页面的停留时长、阅读深度与跳转路径，所有数据仅保存在浏览器本地。无需打卡、无需记时——打开 Dashboard 即可查看今日概览、知识图谱与全天浏览时间线。</div>
+        <div class="guide-hero-desc">Trace 在你浏览网页时自动记录每个页面的停留时长、阅读深度与跳转路径，所有数据仅保存在浏览器本地。无需打卡、无需记时——打开 Dashboard 即可查看今日概览、页面价值排行、知识图谱与全天浏览时间线。</div>
         <div class="guide-hero-tags">
           <span class="guide-hero-tag">静默追踪</span>
           <span class="guide-hero-tag">阅读深度</span>
+          <span class="guide-hero-tag">页面排名</span>
           <span class="guide-hero-tag">知识图谱</span>
           <span class="guide-hero-tag">灵感碎片</span>
           <span class="guide-hero-tag">AI 洞察</span>
@@ -2058,12 +2064,17 @@
           <div class="guide-card">
             <div class="guide-card-icon">🔍</div>
             <div class="guide-card-title">真正无感的记录</div>
-            <div class="guide-card-desc">切换标签页自动切分会话，离开自动暂停——检测到你离开电脑即暂停计时，仅记录停留超过 5 秒的有效浏览。不用打卡、不用记时，Trace 只记录你真正投入的专注时光。</div>
+            <div class="guide-card-desc">切换标签页自动切分浏览记录，离开电脑即暂停计时，仅记录停留超过 5 秒的有效浏览。不用打卡、不用记时，Trace 只记录你真正投入的专注时光。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">📖</div>
             <div class="guide-card-title">阅读质量量化</div>
-            <div class="guide-card-desc">滚动深度、注意力纯度、深度阅读次数三项核心指标，区分你「刷过」和「读过」的页面，把模糊的浏览感受变成可量化的清晰数字。</div>
+            <div class="guide-card-desc">滚动深度、可见时长、深度阅读次数三项核心指标，区分你「刷过」和「读过」的页面，把模糊的浏览感受变成可量化的清晰数字。</div>
+          </div>
+          <div class="guide-card">
+            <div class="guide-card-icon">🏆</div>
+            <div class="guide-card-title">页面价值排行</div>
+            <div class="guide-card-desc">结合浏览时长与滚动深度，通过 PVS 评分算法为每个页面计算综合价值分。不再只看「花了多久」，而是看清哪些页面真正值得回顾。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🕸️</div>
@@ -2106,14 +2117,14 @@
             <div class="quickstart-num">2</div>
             <div class="quickstart-content">
               <strong>点击图标，速览今日</strong>
-              <span>点击浏览器工具栏 Trace 图标，今日浏览时长、Top 站点、分类分布一屏尽览</span>
+              <span>点击浏览器工具栏 Trace 图标，今日浏览时长、热门站点、分类分布一屏尽览</span>
             </div>
           </div>
           <div class="quickstart-step">
             <div class="quickstart-num">3</div>
             <div class="quickstart-content">
               <strong>打开 Dashboard，深度探索</strong>
-              <span>进入完整报表，体验概览、知识图谱、灵感碎片、域名管理等深度功能</span>
+              <span>进入完整报表，体验概览、页面排行、知识图谱、灵感碎片、域名管理等深度功能</span>
             </div>
           </div>
           <div class="quickstart-step">
@@ -2142,31 +2153,35 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">📅 日视图 · 看清每一天 <span class="guide-item-badge">核心</span></div>
-            <div class="guide-item-desc">选择任意日期，总时长、访问网站数、浏览页面数、主要分类一目了然。24 小时分类堆叠柱状图展示全天活跃分布，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>顶部切换「今日 / 昨日 / 本周 / 上周」或点「自定义」用日历选日期；单击柱状图图例可过滤该分类的域名排行，双击图例取消；点击「📷 今日印记」生成精美分享卡片。</div>
+            <div class="guide-item-desc">选择任意日期，总时长、浏览网站数、浏览页面数、主要分类一目了然。24 小时分类曲线图展示全天活跃节奏，页面价值排行按 PVS 评分排序，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>顶部切换「今日 / 昨日 / 本周 / 上周」或点「自定义」用日历选日期；单击曲线图图例可过滤该分类，筛选提示条出现在图表下方；点击「今日印记」生成精美分享卡片。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📊 周视图 · 看见趋势</div>
-            <div class="guide-item-desc">周趋势对比柱状图 + 分类时长横向条形图，宏观把握时间分配。点击柱状图可快速跳回概览页查看当日详情。<br><strong>小技巧：</strong>单击任意图表的图例分类，两张图表会同步联动过滤；双击恢复全部展示。</div>
+            <div class="guide-item-desc">周趋势对比柱状图 + 活跃热力图 + 分类时长横向条形图 + 页面价值排行，宏观把握时间分配。点击柱状图可快速跳回概览页查看当日详情。<br><strong>小技巧：</strong>单击任意图表的图例分类，两张图表会同步联动过滤；双击恢复全部展示。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🌐 域名详情 · 读懂一个网站</div>
-            <div class="guide-item-desc">在域名排行中点击任意域名，弹出 6 大核心指标面板：累计时长、访问次数、平均停留、阅读深度、注意力纯度、深度阅读次数。附带今日 24 小时活跃趋势图与完整浏览时间线，每个会话都可点击打开原页面。</div>
+            <div class="guide-item-desc">在域名排行中点击任意域名，弹出 6 大核心指标面板：累计时长、访问次数、平均停留、阅读深度、注意力纯度、深度阅读次数。附带今日 24 小时活跃趋势图与完整浏览时间线，每条记录都可点击打开原页面。</div>
+          </div>
+          <div class="guide-item">
+            <div class="guide-item-title">🏆 页面价值排行 · 哪些页面值得回顾 <span class="guide-item-badge">新版</span></div>
+            <div class="guide-item-desc">基于浏览时长（T）与滚动深度（D）的综合评分算法 PVS，为每个页面计算价值分数。评分等级分为深读（80+）、认真（60+）、一般（40+）、浅览（0-39）四档。点击排行标题旁的 info 按钮可查看完整计算规则。<br><strong>小技巧：</strong>点击任意页面行可展开查看每次访问的明细；点击「打开页面」可直接跳转原网页。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🌊 时光回溯 · 重温旅程 <span class="guide-item-badge">沉浸</span></div>
-            <div class="guide-item-desc">概览页右下角「🌊」浮动按钮打开沉浸式时间轴弹窗。横向轨道展示全天路径，彩色圆点代表单次会话。支持滚轮缩放、拖拽平移、点击圆点查看详情，按 ESC 关闭。</div>
+            <div class="guide-item-desc">概览页右下角「时光回溯」浮动按钮打开沉浸式时间轴弹窗。横向轨道展示全天路径，彩色圆点代表单次浏览。支持滚轮缩放、拖拽平移、点击圆点查看详情，按 ESC 关闭。弹窗顶部有导读可折叠展开，了解交互方式与波峰计算原理。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🕸️ 知识图谱 · 探索知识网络 <span class="guide-item-badge">AI</span></div>
-            <div class="guide-item-desc">基于最近 7 天记录自动构建个人知识网络。节点大小 = 停留时长，连线粗细 = 跳转频次，颜色 = 分类。支持滚轮缩放、拖拽平移、点击节点查看详情与邻居。<br><strong>小技巧：</strong>点击「✨ AI 洞察」让 AI 分析你的知识结构；选中节点后点击「AI 解读」获取该站点深度分析。</div>
+            <div class="guide-item-desc">基于最近 7 天记录自动构建个人知识网络。节点大小 = 停留时长，连线粗细 = 跳转频次，颜色 = 分类。支持滚轮缩放、拖拽平移、点击节点查看详情与邻居。<br><strong>小技巧：</strong>点击「AI 洞察」让 AI 分析你的知识结构；选中节点后点击「AI 解读」获取该站点深度分析。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">💡 灵感碎片 · 构建个人知识库</div>
-            <div class="guide-item-desc">选中网页文字并按 Ctrl+C 复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词。支持按日期/关键词筛选、复制内容、打开原页面、删除管理。勾选多条后点击「✨ AI 汇总」提炼核心观点。<br><strong>小技巧：</strong>点击「导出 CSV」或「导出 Markdown」可将筛选结果导入 Excel / Obsidian / Notion 二次加工。</div>
+            <div class="guide-item-desc">选中网页文字并按 Ctrl+C 复制，自动保存为灵感碎片，附带来源域名、页面标题与关键词。支持按日期/关键词筛选、复制内容、打开原页面、删除管理。勾选多条后点击「AI 汇总」提炼核心观点。<br><strong>小技巧：</strong>点击「导出 CSV」或「导出 Markdown」可将筛选结果导入 Excel / Obsidian / Notion 二次加工。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🏷️ 域名管理 · 打造专属分类体系 <span class="guide-item-badge">新版</span></div>
-            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「⚠ 待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和 ↑↓ 拖拽排序。默认提供工作、学习、娱乐、新闻 4 个分类与「其他」兜底，不预置任何域名，全部由你自行归类。<br><strong>小技巧：</strong>点击右上角「🤖 AI 分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
+            <div class="guide-item-desc">左栏分类列表 + 右栏域名双栏布局，一目了然。点击域名右侧的分类标签，弹出菜单直接选择目标分类，两步完成。勾选多个域名可批量分配。左栏点击「待分类」快速定位未归类域名。每个分类支持自定义颜色、匹配域名（精确或后缀匹配，如 <code>.github.com</code>）和拖拽排序。默认提供工作、学习、娱乐、新闻 4 个分类与「其他」兜底，不预置任何域名，全部由你自行归类。<br><strong>小技巧：</strong>点击右上角「AI 分类」让 AI 自动归类所有未分类域名，预览确认后一键应用。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">🤖 AI 助手 · 配置一次，全模块通用 <span class="guide-item-badge">AI</span></div>
@@ -2174,7 +2189,7 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">⚙️ 设置 · 掌控你的 Trace</div>
-            <div class="guide-item-desc">设置页分五大块：<strong>通用</strong>（深色/浅色/跟随系统主题、主题色自定义）、<strong>追踪</strong>（数据采集总开关、Badge 时长显示、阅读深度采集）、<strong>灵感</strong>（灵感捕手开关）、<strong>AI 助手</strong>（服务商与 API Key 配置）、<strong>数据</strong>（导入 / 导出 JSON 全量备份、清除全部数据）。所有偏好一处管理。</div>
+            <div class="guide-item-desc">设置页分五大块：<strong>通用</strong>（深色/浅色/跟随系统主题、主题色自定义）、<strong>追踪</strong>（数据采集总开关、图标时长显示、阅读深度采集）、<strong>灵感</strong>（灵感捕手开关）、<strong>AI 助手</strong>（服务商与 API Key 配置）、<strong>数据</strong>（导入 / 导出 JSON 全量备份、清除全部数据）。所有偏好一处管理。</div>
           </div>
         </div>
       </div>
@@ -2194,10 +2209,17 @@
             </div>
           </div>
           <div class="guide-tip">
+            <div class="guide-tip-icon">🏆</div>
+            <div class="guide-tip-text">
+              <div class="guide-tip-title">页面价值评分解读</div>
+              <div class="guide-tip-desc">PVS 评分结合时长与深度，交互项权重最高——只看不用或只滑不读的页面都拿不到高分。点击排行标题旁的 info 按钮查看完整计算规则。</div>
+            </div>
+          </div>
+          <div class="guide-tip">
             <div class="guide-tip-icon">📷</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">一键生成社交卡片</div>
-              <div class="guide-tip-desc">概览页点击「📷 今日印记」，自动生成精美当日浏览数据卡片，可直接保存为 PNG 分享。</div>
+              <div class="guide-tip-desc">概览页点击「今日印记」，自动生成精美当日浏览数据卡片，可直接保存为 PNG 分享。</div>
             </div>
           </div>
           <div class="guide-tip">
@@ -2226,13 +2248,6 @@
             <div class="guide-tip-text">
               <div class="guide-tip-title">数据迁移与备份</div>
               <div class="guide-tip-desc">在「设置 → 数据」中点击「导出数据」生成 JSON 全量备份；更换设备时在新设备点击「导入数据」一键恢复。</div>
-            </div>
-          </div>
-          <div class="guide-tip">
-            <div class="guide-tip-icon">🌊</div>
-            <div class="guide-tip-text">
-              <div class="guide-tip-title">时光回溯的缩放与定位</div>
-              <div class="guide-tip-desc">概览页右下角浮动按钮打开时间轴，滚轮缩放、拖拽平移、点击圆点查看会话详情，按 ESC 关闭。</div>
             </div>
           </div>
           <div class="guide-tip">
@@ -2266,7 +2281,7 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">灵感捕手没有自动保存？</div>
-            <div class="guide-item-desc">请确保：①「设置 → 灵感」中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C（或右键复制）触发；③ 单条碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
+            <div class="guide-item-desc">请确保：①「设置 → 灵感」中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C（或右键复制）触发；③ 单条灵感碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">域名管理里的分类规则怎么设置？</div>
@@ -3368,7 +3383,7 @@
     } catch (err) {
       console.error('[Trace Dashboard] AI categorize error:', err);
       closeAiModal();
-      showToast(`AI 分类失败: ${err.message}`, 'error');
+      showToast(`AI 分类失败：${err.message}`, 'error');
     } finally {
       btn.disabled = false;
       btn.classList.remove('loading');
@@ -3561,7 +3576,7 @@
   async function importData() {
     const confirmed = await showConfirmDialog(
       '导入数据',
-      '导入将合并备份数据到当前数据库：\n· 浏览记录（sessions）按域名+开始时间去重，已存在的不会重复录入；\n· 每日统计会按累加合并；\n· 分类规则将与本机现有规则合并（保留你已删除的分类）；\n· 其他设置项（追踪开关、主题等）将被覆盖为备份中的值；\n· AI API Key 不会被导入。'
+      '导入将合并备份数据到本地数据库：\n· 浏览记录按域名+开始时间合并去重，已存在的不会重复录入；\n· 每日统计会按累加合并；\n· 分类规则将与本机现有规则合并（保留你已删除的分类）；\n· 其他设置项（追踪开关、主题等）将被覆盖为备份中的值；\n· AI API Key 不会被导入。'
     );
     if (!confirmed) return;
     const input = document.createElement('input');
@@ -3576,13 +3591,13 @@
         const { success, error, result } = await chrome.runtime.sendMessage({ type: 'importData', data });
         if (success) {
           const total = (result.sessionsImported || 0) + (result.dailyStatsImported || 0) + (result.snippetsImported || 0);
-          showToast(`导入成功！共恢复 ${total} 条记录（Sessions ${result.sessionsImported} / DailyStats ${result.dailyStatsImported} / Snippets ${result.snippetsImported} / Settings ${result.settingsImported || 0}）`);
+          showToast(`导入成功！共恢复 ${total} 条记录（浏览记录 ${result.sessionsImported} 条 / 每日统计 ${result.dailyStatsImported} 天 / 灵感碎片 ${result.snippetsImported} 条 / 设置项 ${result.settingsImported || 0} 项）`);
           setTimeout(() => location.reload(), 1200);
         } else {
-          showToast('导入失败: ' + (error || '未知错误'), 'error');
+          showToast('导入失败：' + (error || '未知错误'), 'error');
         }
       } catch (err) {
-        showToast('导入失败: ' + err.message, 'error');
+        showToast('导入失败：' + err.message, 'error');
       }
     };
     input.click();
@@ -3603,21 +3618,21 @@
       URL.revokeObjectURL(url);
       showToast('数据导出成功');
     } catch (err) {
-      showToast('导出失败: ' + err.message, 'error');
+      showToast('导出失败：' + err.message, 'error');
     }
   }
 
   async function clearData() {
     const confirmed = await showConfirmDialog(
       '清除浏览数据',
-      '确定要清除所有浏览记录吗？此操作不可恢复。\n· 将清除：会话记录、每日统计、灵感碎片。\n· 将保留：分类规则、AI 配置、主题与偏好等设置。'
+      '确定要清除所有浏览记录吗？此操作不可恢复。\n· 将清除：浏览记录、每日统计、灵感碎片。\n· 将保留：分类规则、AI 配置、主题与偏好等设置。'
     );
     if (!confirmed) return;
     try {
       await chrome.runtime.sendMessage({ type: 'clearAllData' });
       location.reload();
     } catch (err) {
-      showToast('清除失败: ' + err.message, 'error');
+      showToast('清除失败：' + err.message, 'error');
     }
   }
 
@@ -3637,10 +3652,10 @@
         showToast('统计重建完成，已修正异常时长', 'success');
         refreshCurrentView();
       } else {
-        showToast(`重建失败: ${error || '未知错误'}`, 'error');
+        showToast(`重建失败：${error || '未知错误'}`, 'error');
       }
     } catch (e) {
-      showToast(`重建失败: ${e.message}`, 'error');
+      showToast(`重建失败：${e.message}`, 'error');
     } finally {
       if (btn) { btn.disabled = false; }
     }
@@ -4346,7 +4361,7 @@
       const reply = data.choices?.[0]?.message?.content || '无回复';
       showToast(`连接成功: ${reply.slice(0, 30)}`, 'success');
     } catch (err) {
-      showToast(`连接失败: ${err.message}`, 'error');
+      showToast(`连接失败：${err.message}`, 'error');
     }
   }
 
@@ -5071,6 +5086,15 @@ ${fragments}
   document.getElementById('timeline-modal').addEventListener('click', (e) => {
     if (e.target.id === 'timeline-modal') closeTimelineModal();
   });
+
+  // 导读折叠
+  const timelineGuide = document.getElementById('timeline-guide');
+  const timelineGuideToggle = document.getElementById('btn-toggle-timeline-guide');
+  if (timelineGuide && timelineGuideToggle) {
+    timelineGuideToggle.addEventListener('click', () => {
+      timelineGuide.classList.toggle('collapsed');
+    });
+  }
 
   // 缩放按钮
   document.getElementById('timeline-zoom-in').addEventListener('click', () => {
@@ -5881,9 +5905,9 @@ ${fragments}
       tooltipEl.innerHTML = `
         <div class="tt-domain">${escapeHtml(data.label)}</div>
         <div class="tt-meta">
-          分类: ${escapeHtml(data.category || '其他')}<br>
-          停留: ${formatDuration(data.duration)}<br>
-          访问: ${data.visitCount} 次
+          分类：${escapeHtml(data.category || '其他')}<br>
+          停留：${formatDuration(data.duration)}<br>
+          访问：${data.visitCount} 次
         </div>
       `;
       tooltipEl.style.left = (containerRect.left + pos.x + 20) + 'px';
@@ -6237,7 +6261,7 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
       if (err.name === 'AbortError') {
         contentEl.innerHTML = '<span class="ai-hint-text">已取消</span>';
       } else {
-        contentEl.innerHTML = `<span class="ai-error-text">生成失败: ${escapeHtml(err.message)}</span>`;
+        contentEl.innerHTML = `<span class="ai-error-text">生成失败：${escapeHtml(err.message)}</span>`;
       }
     } finally {
       btn.disabled = false;
@@ -6525,7 +6549,7 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
             </div>
             <div class="badge-depth-info">
               <div class="badge-depth-title">平均阅读深度</div>
-              <div class="badge-depth-desc">有${data.avgDepth}%的页面被你认真读过</div>
+              <div class="badge-depth-desc">今日浏览页面的平均滚动深度</div>
             </div>
           </div>
         </div>

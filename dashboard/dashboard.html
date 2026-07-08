@@ -120,10 +120,13 @@
         <div class="chart-card">
           <div class="chart-card-head">
             <h3>24小时活跃分布</h3>
-            <span class="chart-summary" id="day-chart-summary"></span>
           </div>
           <div class="chart-wrap">
             <canvas id="day-chart"></canvas>
+          </div>
+          <div id="day-filter-bar" class="filter-bar hidden">
+            <span>当前只看「<strong id="day-filter-label"></strong>」分类</span>
+            <button id="day-filter-clear" class="btn-text">清除筛选</button>
           </div>
         </div>
         <div class="chart-card">
@@ -151,10 +154,6 @@
           <div class="chart-card-head">
             <h3>域名排行</h3>
             <button class="chart-help-btn icon-btn" id="day-domain-help" title="排行说明"><span data-icon="info" data-size="16"></span></button>
-          </div>
-          <div id="day-filter-bar" class="filter-bar hidden">
-            <span>当前只看「<strong id="day-filter-label"></strong>」分类</span>
-            <button id="day-filter-clear" class="btn-text">清除筛选</button>
           </div>
           <div id="day-domain-list" class="domain-table">
             <!-- 动态生成 -->
@@ -289,7 +288,7 @@
         </div>
         <div class="snippet-filters">
           <div class="search-box relative" style="flex:1">
-            <input id="snippet-keyword-input" type="text" placeholder="搜索碎片内容..." autocomplete="off">
+            <input id="snippet-keyword-input" type="text" placeholder="搜索灵感碎片..." autocomplete="off">
           </div>
           <div class="date-selector relative">
             <div class="custom-date-trigger" id="snippet-date-trigger">
@@ -316,7 +315,6 @@
         </div>
       </section>
 
-      <!-- 分类管理 -->
       <!-- 域名管理视图 -->
       <section id="view-sites" class="view-section">
         <header class="view-header">
@@ -605,7 +603,7 @@
             <div class="setting-row">
               <div class="setting-row-label">
                 <span class="setting-row-name">采集阅读深度数据</span>
-                <span class="setting-row-desc">追踪页面滚动深度与注意力</span>
+                <span class="setting-row-desc">追踪页面滚动深度与可见时长</span>
               </div>
               <input type="checkbox" id="setting-reading-depth" class="toggle" checked role="switch" aria-label="阅读深度">
             </div>
@@ -763,7 +761,7 @@
           <div class="stat-card">
             <span id="domain-modal-visits" class="stat-value">0</span>
             <span class="stat-label">访问次数</span>
-            <span class="stat-desc">近30日会话</span>
+            <span class="stat-desc">近30日浏览次数</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-avg" class="stat-value">0m</span>
@@ -773,17 +771,17 @@
           <div class="stat-card">
             <span id="domain-modal-depth" class="stat-value">-</span>
             <span class="stat-label">阅读深度</span>
-            <span class="stat-desc">近30日均值</span>
+            <span class="stat-desc">近30日平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-purity" class="stat-value">-</span>
             <span class="stat-label">注意力纯度</span>
-            <span class="stat-desc">近30日均值</span>
+            <span class="stat-desc">近30日平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-deep" class="stat-value">0</span>
             <span class="stat-label">深度阅读</span>
-            <span class="stat-desc">近30日深度次数</span>
+            <span class="stat-desc">近30日深度阅读次数</span>
           </div>
         </div>
         <div class="chart-card mb-3">
@@ -818,6 +816,36 @@
         </div>
       </div>
       <div class="timeline-modal-body">
+        <!-- 时光回溯导读（可折叠） -->
+        <div class="graph-guide-card timeline-guide-card collapsed" id="timeline-guide">
+          <div class="graph-guide-header" id="btn-toggle-timeline-guide">
+            <span class="graph-guide-icon" data-icon="info" data-size="16"></span>
+            <span class="graph-guide-title">时光回溯导读</span>
+            <span class="graph-guide-hint">这是什么？如何使用？波峰如何计算？</span>
+            <span class="graph-guide-arrow" data-icon="chevronDown" data-size="12"></span>
+          </div>
+          <div class="graph-guide-body" id="timeline-guide-body">
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#60a5fa"></span>时光回溯是什么？</h4>
+              <p>「时光回溯」以横向时间线的方式，将你一天的浏览轨迹可视化。每条浏览记录都会变成时间轴上的一个圆点，连续的浏览活动形成一条<strong>轨迹河流</strong>，帮助你直观回顾一天中在何时浏览了哪些网站、哪些时段最为繁忙。</p>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#34d399"></span>如何使用？</h4>
+              <ul>
+                <li><strong>滚轮缩放</strong>：在时间线上滚动鼠标滚轮，放大查看特定时段的细节</li>
+                <li><strong>拖拽平移</strong>：按住鼠标左键拖动，左右移动时间线</li>
+                <li><strong>点击圆点</strong>：查看该次浏览会话的详细信息（页面标题、停留时长、滚动深度）</li>
+                <li><strong>缩放控件</strong>：右上角按钮可精确控制缩放级别（1x ~ 24x），重置按钮恢复全天视图</li>
+              </ul>
+            </div>
+            <div class="graph-guide-section">
+              <h4><span class="guide-dot" style="background:#fbbf24"></span>轨迹波峰如何计算？</h4>
+              <p>波峰不代表圆点最多，而代表<strong>同一时刻并发浏览最密集</strong>。</p>
+              <p>计算方法：将全天时间轴等分为 40 个槽位，每个槽位的密度取该时段内<strong>同时活跃会话的最大层数</strong>（即多标签同时浏览的叠加深度），再做滑动平均平滑；密度较高的槽位抬升河流高度，最高处即为波峰。</p>
+              <p>因此：<strong>圆点较多的时段，若会话彼此分散</strong>（每个时刻仅 1 层并发），河流仍贴近底线、不形成波峰；反之，<strong>圆点较少但多会话高度并发</strong>（多层重叠）的时段，反而会升起明显波峰。</p>
+            </div>
+          </div>
+        </div>
         <!-- 时间范围提示 -->
         <div id="timeline-range-hint" class="timeline-range-hint">全天 00:00 ~ 24:00</div>
         <!-- 图例说明 -->
@@ -862,19 +890,6 @@
         <div id="timeline-h-detail" class="timeline-h-detail hidden">
           <!-- 动态生成详情 -->
         </div>
-        <!-- 波峰计算方法说明 -->
-        <details class="timeline-peak-note">
-          <summary class="peak-note-summary">
-            <span class="peak-note-icon" data-icon="info" data-size="14"></span>
-            <span class="peak-note-title">轨迹波峰如何计算？</span>
-            <span class="peak-note-arrow" data-icon="chevronDown" data-size="12"></span>
-          </summary>
-          <div class="peak-note-body">
-            <p>波峰不代表圆点最多，而代表<strong>同一时刻并发浏览最密集</strong>。</p>
-            <p class="peak-note-method">计算方法：将全天时间轴等分为 40 个槽位，每个槽位的密度取该时段内<strong>同时活跃会话的最大层数</strong>（即多标签同时浏览的叠加深度），再做滑动平均平滑；密度较高的槽位抬升河流高度，最高处即为波峰。</p>
-            <p class="peak-note-conclusion">因此：<strong>圆点较多的时段，若会话彼此分散</strong>（每个时刻仅 1 层并发），河流仍贴近底线、不形成波峰；反之，<strong>圆点较少但多会话高度并发</strong>（多层重叠）的时段，反而会升起明显波峰。</p>
-          </div>
-        </details>
       </div>
     </div>
   </div>
