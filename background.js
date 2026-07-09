@@ -522,6 +522,9 @@ async function startSession(tabId, url, title, favicon) {
   });
   if (!trackingEnabled) return;
 
+  // 确保分类规则已加载到内存（SW 重启后可能为 null）
+  await loadCategoryRules();
+
   // 先结束上一个会话
   await endCurrentSession('switch');
 
@@ -865,6 +868,8 @@ async function cleanupOldData(retentionDays) {
  * 更新已有 session 的内容摘要（由 content script 回调）
  */
 async function enrichSession(domain, url, summary, keywords, pageType, fallbackCategory) {
+  // 确保分类规则已加载（SW 重启后可能为 null）
+  await loadCategoryRules();
   const autoCategory = normalizeCategory(classify(domain) || fallbackCategory || '其他');
   const db = await initDB();
   const today = getDateString(Date.now());
@@ -884,10 +889,14 @@ async function enrichSession(domain, url, summary, keywords, pageType, fallbackC
       if (target) {
         target.summary = summary || target.summary;
         target.keywords = keywords || target.keywords;
-        target.category = autoCategory;
+        // 仅当当前分类为空或"其他"时才设置自动分类，避免覆盖手动分配的分类
+        const cur = normalizeCategory(target.category);
+        if (!cur || cur === '其他') {
+          target.category = autoCategory;
+        }
         if (pageType) target.pageType = pageType;
         store.put(target);
-        console.log(`[Trace] Session enriched: ${domain} -> ${autoCategory}`);
+        console.log(`[Trace] Session enriched: ${domain} -> ${target.category}`);
       }
       resolve();
     };
@@ -1912,6 +1921,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 // Service Worker 启动时恢复状态
 chrome.runtime.onStartup.addListener(async () => {
   console.log('[Trace] Browser startup');
+  // 加载分类规则到内存（SW 重启后 CATEGORY_RULES 为 null）
+  await loadCategoryRules();
   chrome.alarms.create('afk-check', { periodInMinutes: AFK_CHECK_INTERVAL_MINUTES });
   chrome.alarms.create('data-cleanup', { periodInMinutes: 60 * 24, when: Date.now() + 60 * 1000 });
   await updateBadge();
