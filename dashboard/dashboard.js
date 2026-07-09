@@ -6510,8 +6510,8 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
         .forEach(([domain, duration]) => topDomains.push({ domain, duration }));
     }
 
-    // 3. 渲染 Badge DOM
-    renderBadgePreview({
+    // 3. 生成金句（AI 优先，离线兜底）
+    const badgeData = {
       date: dateStr,
       totalDuration,
       domainCount,
@@ -6522,7 +6522,11 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
       avgDepth,
       hourMap,
       topDomains
-    });
+    };
+    badgeData.quote = await generateBadgeQuote(badgeData);
+
+    // 4. 渲染 Badge DOM
+    renderBadgePreview(badgeData);
 
     // 4. 生成图片
     const previewEl = document.getElementById('badge-preview');
@@ -6599,8 +6603,8 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
     // 阅读深度
     const depthDeg = Math.round(data.avgDepth * 3.6);
 
-    // 金句
-    const quote = getBadgeQuote(data.topCat);
+    // 金句（由 generateDailyBadge 提前生成）
+    const quote = data.quote || '探索不止，发现无限';
 
     // 热门站点 HTML
     const topDomainsHtml = (data.topDomains || []).map((item, i) => {
@@ -6685,28 +6689,86 @@ ${neighbors.map(n => `- ${n.domain} [${n.category}] 关联${n.weight}次`).join(
     `;
   }
 
-  function getBadgeQuote(topCat) {
-    const quotes = {
-      '工作': '高效专注，游刃有余',
-      '学习': '今日所学，皆为来日之基',
-      '开发': '代码是今日的主旋律',
-      '娱乐': '劳逸结合，自在从容',
-      '社交': '连接世界，分享每一刻',
-      '新闻': '眼观六路，知天下事',
-      '购物': '精挑细选，理性消费',
-      'AI': '与 AI 深度对话的一天',
-      '文档': '在知识的海洋里深潜',
-      '监控': '稳如磐石，洞察秋毫',
-      '其他': '探索不止，发现无限'
-    };
-    return quotes[topCat] || quotes['其他'];
+  // 离线金句库（每个分类多条，随机选取）
+  const OFFLINE_QUOTES = {
+    '工作': ['高效专注，游刃有余', '今日工作，扎实有力', '忙有所获，行有所成'],
+    '学习': ['今日所学，皆为来日之基', '学海无涯，日进一寸', '蓄力成长，不负时光'],
+    '开发': ['代码是今日的主旋律', '键盘敲击出今日节奏', '构建不止，代码不息'],
+    '娱乐': ['劳逸结合，自在从容', '放松片刻，乐在其中', '偷得浮生半日闲'],
+    '社交': ['连接世界，分享每一刻', '人来人往，皆是风景', '在交流中遇见共鸣'],
+    '新闻': ['眼观六路，知天下事', '信息洪流中保持清醒', '今日事，今日知'],
+    '购物': ['精挑细选，理性消费', '有所选，有所不选', '理性下单，快乐收货'],
+    'AI': ['与 AI 深度对话的一天', '人机协作，探索边界', '智能为伴，效率倍增'],
+    '文档': ['在知识的海洋里深潜', '文档为舟，渡向深处', '深耕细读，方见真章'],
+    '监控': ['稳如磐石，洞察秋毫', '守护稳定，洞悉一切', '监控如眼，警觉如猫'],
+    '其他': ['探索不止，发现无限', '每一步都是新的风景', '今日足迹，皆是故事']
+  };
+
+  /**
+   * 生成今日印记金句
+   * - AI 已开启且配置：调用 AI 按今日数据生成 ≤20 字文案
+   * - 否则：从离线金句库按主分类随机选取
+   */
+  async function generateBadgeQuote(data) {
+    // AI 路径
+    if (aiEnabled) {
+      try {
+        const totalMin = Math.round((data.totalDuration || 0) / 60000);
+        const topCat = data.topCat || '其他';
+        const peakHour = data.peakHour && data.peakHour !== '-' ? `${data.peakHour}时` : '未知';
+        const depth = data.avgDepth || 0;
+        const topSite = data.topDomains?.[0]?.domain || '未知';
+
+        const prompt = `你是一位文案大师。请根据以下今日浏览数据，生成一句20字以内的中文金句，概括这一天。
+要求：
+- 20字以内，不含引号、标点结尾
+- 有温度、有画面感，不要口号感
+- 不要出现具体数字
+
+今日数据：
+- 总浏览时长：${totalMin}分钟
+- 主分类：${topCat}
+- 最活跃时段：${peakHour}
+- 平均阅读深度：${depth}%
+- 最常访问站点：${topSite}
+- 访问页面数：${data.pageCount || 0}
+
+只输出金句本身，不要任何解释。`;
+
+        const result = await callAIOnce(
+          [{ role: 'user', content: prompt }],
+          { maxTokens: 60, temperature: 0.8 }
+        );
+        // 清理：去引号、去换行、截断
+        const cleaned = result.trim().replace(/["""''\n]/g, '').slice(0, 20);
+        if (cleaned.length > 0) return cleaned;
+      } catch (err) {
+        console.warn('[Trace Badge] AI 生成金句失败，使用离线兜底:', err.message);
+      }
+    }
+
+    // 离线路径：按主分类随机选取
+    const pool = OFFLINE_QUOTES[data.topCat] || OFFLINE_QUOTES['其他'];
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   // 绑定触发按钮
   const btnGenerateBadge = document.getElementById('btn-generate-badge');
   if (btnGenerateBadge) {
-    btnGenerateBadge.addEventListener('click', () => {
-      generateDailyBadge(formatDate(currentDate));
+    btnGenerateBadge.addEventListener('click', async () => {
+      if (btnGenerateBadge.disabled) return;
+      btnGenerateBadge.disabled = true;
+      btnGenerateBadge.classList.add('btn-loading');
+      const originalHTML = btnGenerateBadge.innerHTML;
+      btnGenerateBadge.innerHTML = '<span class="btn-spinner"></span> 生成中...';
+      try {
+        await generateDailyBadge(formatDate(currentDate));
+      } finally {
+        btnGenerateBadge.innerHTML = originalHTML;
+        btnGenerateBadge.disabled = false;
+        btnGenerateBadge.classList.remove('btn-loading');
+        if (window.TraceIcons) window.TraceIcons.renderAll();
+      }
     });
   }
 

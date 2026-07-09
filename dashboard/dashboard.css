@@ -445,9 +445,26 @@ body {
 .btn-primary:hover { background: var(--theme-color-dark, #2563eb); }
 
 .btn-primary:disabled,
-.btn-primary.loading {
+.btn-primary.loading,
+.btn-primary.btn-loading {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.btn-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: btn-spin 0.6s linear infinite;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+
+@keyframes btn-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* ==================== 统计卡片 ==================== */
