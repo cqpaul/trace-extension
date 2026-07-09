@@ -46,7 +46,7 @@
         "*://*.taobao.com/pay/*",
         "*://*.tmall.com/pay/*"
       ],
-      "js": ["lib/Readability.js", "lib/tfidf.js", "content.js"],
+      "js": ["lib/Readability.js", "lib/keyword-extract.js", "content.js"],
       "run_at": "document_start"
     }
   ],

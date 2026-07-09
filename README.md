@@ -217,7 +217,7 @@ trace-extension/
 │   ├── html-to-image.js       # 图片生成
 │   ├── icons.js               # 内置 SVG 图标系统
 │   ├── marked.min.js          # Markdown 渲染
-│   └── tfidf.js               # 关键词分析
+│   └── keyword-extract.js     # 关键词提取（词频+停用词，非TF-IDF）
 ├── popup/                     # 弹窗页面
 │   ├── popup.html
 │   ├── popup.css

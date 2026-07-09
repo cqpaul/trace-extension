@@ -1289,12 +1289,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         req.onerror = () => sendResponse({ history: [], error: req.error?.message });
       }
 
-      // ---- 获取今日阅读深度汇总 ----
+      // ---- 获取阅读深度汇总（支持指定日期，默认今日） ----
       else if (request.type === 'getReadingSummary') {
-        const today = getDateString(Date.now());
+        const queryDate = request.date || getDateString(Date.now());
         const tx = db.transaction('sessions', 'readonly');
         const index = tx.objectStore('sessions').index('date');
-        const req = index.getAll(today);
+        const req = index.getAll(queryDate);
         req.onsuccess = () => {
           const sessions = req.result || [];
           const validSessions = sessions.filter(s => s.duration > 0 && (s.maxScrollDepth > 0 || s.visibleDuration > 0));

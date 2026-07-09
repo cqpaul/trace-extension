@@ -4555,7 +4555,7 @@
   })();
 
   // ==================== AI 功能开关 ====================
-  const AI_FEATURE_KEYS = ['daily', 'weekly', 'snippets', 'insight'];
+  const AI_FEATURE_KEYS = ['daily', 'weekly', 'snippets', 'categorize', 'insight'];
 
   async function loadAiFeatureToggles() {
     const toggles = {};
@@ -4580,6 +4580,7 @@
       daily: '.btn-ai-daily',
       weekly: '.btn-ai-weekly',
       snippets: '#btn-ai-snippets',
+      categorize: '#btn-ai-categorize',
       insight: '.btn-ai-insight'
     };
     for (const [key, selector] of Object.entries(btnMap)) {
@@ -4885,9 +4886,11 @@
   // ==================== AI 日报 ====================
   async function generateDayAISummary() {
     const dateStr = formatDate(currentDate);
-    const [{ stats }, { sessions }] = await Promise.all([
+    const prevDateStr = formatDate(addDays(new Date(dateStr), -1));
+    const [{ stats }, { sessions }, prevRes] = await Promise.all([
       chrome.runtime.sendMessage({ type: 'getDailyStats', date: dateStr }),
-      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 })
+      chrome.runtime.sendMessage({ type: 'getSessions', date: dateStr, limit: 200 }),
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: prevDateStr })
     ]);
 
     if (!stats || stats.totalDuration === 0) {
@@ -4908,9 +4911,32 @@
       .map((s, h) => `${h}:00-${h + 1}:00: ${Math.round(s / 60)}分钟`)
       .filter(s => !s.endsWith('0分钟'));
 
-    const readingSummary = await chrome.runtime.sendMessage({ type: 'getReadingSummary' });
+    const readingSummary = await chrome.runtime.sendMessage({ type: 'getReadingSummary', date: dateStr });
 
-    const prompt = `请根据以下浏览数据，生成一段亲切、有洞察的「浏览时光日报」。请用中文，语气像一位了解用户的朋友。可以包含：整体评价、时间分布特点、关注领域分析、专注度点评、一条轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
+    // PVS Top 5 高价值页面
+    const topPages = (typeof TraceScoring !== 'undefined' && TraceScoring.aggregateAndScore)
+      ? TraceScoring.aggregateAndScore(sessions).slice(0, 5)
+          .map((p, i) => `${i + 1}. ${p.title || p.url} [${p.category || '其他'}] PVS:${p.pvs} 深度:${p.maxScrollDepth}% 时长:${formatDuration(p.totalDuration)} 访问${p.visitCount}次`)
+          .join('\n')
+      : '（无数据）';
+
+    // 周期对比（与昨日）
+    const prevStats = prevRes?.stats || {};
+    const vsYesterday = prevStats.totalDuration
+      ? `昨日总时长：${formatDuration(prevStats.totalDuration)}（${stats.totalDuration > prevStats.totalDuration ? '↑' : '↓'} ${Math.abs(Math.round((stats.totalDuration - prevStats.totalDuration) / 60000))}分钟），昨日网站数：${prevStats.domainCount || 0}，昨日页面数：${prevStats.pageCount || 0}`
+      : '昨日无数据';
+
+    // 浏览时序（今日前 6 个会话）
+    const sessionTimeline = (sessions || []).slice(0, 6)
+      .map(s => {
+        const t = new Date(s.startTime);
+        const hh = String(t.getHours()).padStart(2, '0');
+        const mm = String(t.getMinutes()).padStart(2, '0');
+        return `${hh}:${mm} ${s.domain || ''} [${s.category || '其他'}] ${formatDuration(s.duration)}`;
+      })
+      .join('\n');
+
+    const prompt = `请根据以下浏览数据，生成一段亲切、有洞察的「浏览时光日报」。请用中文，语气像一位了解用户的朋友。可以包含：整体评价、时间分布特点、关注领域分析、专注度点评、高价值页面点评、与昨日的对比、一条轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
 
 日期：${dateStr}
 总浏览时长：${formatDuration(stats.totalDuration)}
@@ -4927,12 +4953,25 @@ ${topDomains}
 ${hourly.join('\n')}
 
 阅读质量：平均阅读深度 ${readingSummary.avgScrollDepth || 0}%，注意力纯度 ${readingSummary.avgPurity || 0}%，深度阅读 ${readingSummary.deepReadCount || 0} 次
+
+高价值页面 Top 5（按 PVS 评分排序，PVS 越高说明阅读越深入）：
+${topPages}
+
+周期对比：
+${vsYesterday}
+
+浏览时序（今日前 6 个会话）：
+${sessionTimeline}
 `;
 
     openAiModal(`✨ AI 日报 · ${dateStr}`);
     let fullText = '';
     try {
-      for await (const chunk of callAIStream([{ role: 'user', content: prompt }])) {
+      const messages = [
+          { role: 'system', content: '你是一位个人数字健康教练，擅长从浏览数据中发现行为模式、知识价值和优化空间。请基于数据给出具体、可执行的洞察，避免空泛建议。' },
+          { role: 'user', content: prompt }
+        ];
+      for await (const chunk of callAIStream(messages)) {
         fullText += chunk;
         appendAiResult(chunk);
       }
@@ -5000,7 +5039,33 @@ ${hourly.join('\n')}
       .map(([domain, duration]) => `- ${domain}: ${formatDuration(duration)}`)
       .join('\n');
 
-    const prompt = `请根据以下一周的浏览数据，生成一段有洞察的「浏览时光周报」。请用中文，像一位关心用户数字健康的朋友。包含：本周整体画像、时间趋势点评、关注领域变化、网站使用分析、对下周的轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
+    // 本周阅读质量汇总
+    const weekReadingResults = await Promise.all(dates.map(d =>
+      chrome.runtime.sendMessage({ type: 'getReadingSummary', date: d })
+    ));
+    const validWeekReading = weekReadingResults.filter(r => r && r.avgScrollDepth !== undefined);
+    const weekAvgDepth = validWeekReading.length
+      ? Math.round(validWeekReading.reduce((s, r) => s + r.avgScrollDepth, 0) / validWeekReading.length)
+      : 0;
+    const weekAvgPurity = validWeekReading.length
+      ? Math.round(validWeekReading.reduce((s, r) => s + r.avgPurity, 0) / validWeekReading.length)
+      : 0;
+    const weekDeepCount = validWeekReading.reduce((s, r) => s + (r.deepReadCount || 0), 0);
+    const readingQualityLine = `平均阅读深度 ${weekAvgDepth}%，注意力纯度 ${weekAvgPurity}%，深度阅读 ${weekDeepCount} 次`;
+
+    // 上周对比
+    const prevWeekStart = addDays(start, -7);
+    const prevWeekDates = [];
+    for (let i = 0; i < 7; i++) prevWeekDates.push(formatDate(addDays(prevWeekStart, i)));
+    const prevWeekStats = await Promise.all(prevWeekDates.map(d =>
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: d }).then(r => r.stats)
+    ));
+    const prevWeekTotal = prevWeekStats.reduce((s, st) => s + (st?.totalDuration || 0), 0);
+    const vsLastWeek = prevWeekTotal
+      ? `上周总时长：${formatDuration(prevWeekTotal)}（${totalDuration > prevWeekTotal ? '↑' : '↓'} ${Math.abs(Math.round((totalDuration - prevWeekTotal) / 60000))}分钟）`
+      : '上周无数据';
+
+    const prompt = `请根据以下一周的浏览数据，生成一段有洞察的「浏览时光周报」。请用中文，像一位关心用户数字健康的朋友。包含：本周整体画像、时间趋势点评、关注领域变化、网站使用分析、阅读质量点评、与上周的对比、对下周的轻量建议。请使用 Markdown 格式返回，适当使用标题、列表等排版。
 
 周期：${dates[0]} ~ ${dates[6]}
 周总时长：${formatDuration(totalDuration)}
@@ -5013,11 +5078,20 @@ ${catBreakdown}
 
 主要访问网站：
 ${topDomains}
+
+阅读质量：${readingQualityLine}
+
+周期对比：
+${vsLastWeek}
 `;
 
     openAiModal(`✨ AI 周报 · ${dates[0]} ~ ${dates[6]}`);
     try {
-      for await (const chunk of callAIStream([{ role: 'user', content: prompt }])) {
+      const messages = [
+          { role: 'system', content: '你是一位个人数字健康教练，擅长从一周浏览数据中发现行为趋势、知识积累和效率变化。请基于数据给出具体、可执行的洞察，避免空泛建议。' },
+          { role: 'user', content: prompt }
+        ];
+      for await (const chunk of callAIStream(messages)) {
         appendAiResult(chunk);
       }
       finishAiResult();
