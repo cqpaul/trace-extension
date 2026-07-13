@@ -1323,6 +1323,31 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         req.onerror = () => sendResponse({ avgScrollDepth: 0, avgPurity: 0, deepReadCount: 0, error: req.error?.message });
       }
 
+      // ---- 跨日期关键词检索 sessions ----
+      else if (request.type === 'searchSessions') {
+        const { startDate, endDate, keywords, limit = 50 } = request;
+        const tx = db.transaction('sessions', 'readonly');
+        const store = tx.objectStore('sessions');
+        const index = store.index('date');
+        const range = IDBKeyRange.bound(startDate, endDate);
+        const req = index.getAll(range);
+        req.onsuccess = () => {
+          let sessions = req.result || [];
+          // 关键词过滤（title/summary/keywords/domain 模糊匹配）
+          if (keywords && keywords.length > 0) {
+            sessions = sessions.filter(s => {
+              const text = `${s.title || ''} ${s.summary || ''} ${s.domain || ''} ${(s.keywords || []).join(' ')}`;
+              return keywords.some(kw => text.toLowerCase().includes(kw.toLowerCase()));
+            });
+          }
+          // 按时长降序，取 Top N
+          sessions.sort((a, b) => (b.duration || 0) - (a.duration || 0));
+          sessions = sessions.slice(0, limit);
+          sendResponse({ sessions });
+        };
+        req.onerror = () => sendResponse({ sessions: [], error: req.error?.message });
+      }
+
       // ---- 获取灵感碎片列表 ----
       else if (request.type === 'getSnippets') {
         const { date, keyword, category, limit = 200 } = request;

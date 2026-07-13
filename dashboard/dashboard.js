@@ -266,7 +266,11 @@
   }
 
   function formatDate(d) {
-    return d.toISOString().split('T')[0];
+    // 使用本地时区构造 YYYY-MM-DD，与 background.js 的 getDateString 保持一致
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
   // ==================== 数字增长动画 ====================
@@ -431,6 +435,7 @@
     else if (view === 'graph') loadGraphView();
     else if (view === 'guide') loadGuideView();
     else if (view === 'settings') { loadSettingsView(); loadAiConfigView(); }
+    else if (view === 'qa') loadQaView();
   }
 
   document.querySelectorAll('.nav-item').forEach(btn => {
@@ -4555,7 +4560,7 @@
   })();
 
   // ==================== AI 功能开关 ====================
-  const AI_FEATURE_KEYS = ['daily', 'weekly', 'snippets', 'categorize', 'insight'];
+  const AI_FEATURE_KEYS = ['daily', 'weekly', 'snippets', 'categorize', 'insight', 'qa'];
 
   async function loadAiFeatureToggles() {
     const toggles = {};
@@ -4581,7 +4586,8 @@
       weekly: '.btn-ai-weekly',
       snippets: '#btn-ai-snippets',
       categorize: '#btn-ai-categorize',
-      insight: '.btn-ai-insight'
+      insight: '.btn-ai-insight',
+      qa: '#ai-nav-group'
     };
     for (const [key, selector] of Object.entries(btnMap)) {
       const btn = document.querySelector(selector);
@@ -4599,7 +4605,7 @@
         saveAiFeatureToggle(key, cb.checked);
         showToast(`${cb.checked ? '已启用' : '已关闭'}：${{
           daily: 'AI 日报', weekly: 'AI 周报', snippets: '灵感碎片 AI 汇总',
-          categorize: 'AI 智能分类', insight: 'AI 图谱洞察'
+          categorize: 'AI 智能分类', insight: 'AI 图谱洞察', qa: 'AI 知识问答'
         }[key]}`, 'info');
       });
     }
@@ -5645,6 +5651,1051 @@ ${fragments}
     document.getElementById('timeline-zoom-label').textContent = timelineZoom.toFixed(1) + 'x';
     renderTimelineView();
   }, { passive: false });
+
+  // ==================== AI 知识问答 ====================
+
+  let qaConversationHistory = [];
+  let qaCurrentController = null;
+  let qaInitialized = false;
+  let qaSelectedDataType = 'auto';
+  let slashMenuVisible = false;
+  let slashMenuIndex = -1;
+  const QA_HISTORY_KEY = 'qaConversationHistory';
+  const QA_DATA_TYPE_LABELS = {
+    auto: { icon: '🤖', label: '自动' },
+    stats: { icon: '📊', label: '统计数据' },
+    pages: { icon: '📄', label: '页面排行' },
+    domains: { icon: '🌐', label: '域名排行' },
+    snippets: { icon: '💡', label: '灵感碎片' },
+    graph: { icon: '🔗', label: '知识图谱' },
+    guide: { icon: '📖', label: '使用指南' }
+  };
+
+  /** 产品使用指南文本（供 AI 回答使用相关问题） */
+  const TRACE_GUIDE_TEXT = `Trace（迹溯）v1.5.0 浏览时光追踪 - 产品使用指南
+
+【核心功能】
+1. 浏览时光追踪：自动记录每个页面的访问时长、滚动深度、可见时长，计算页面价值评分（PVS）
+2. 日视图：按天展示浏览时长、分类分布、Top 域名、活跃时段
+3. 周视图：按周聚合统计，支持周对比和趋势分析
+4. 域名详情：按域名展示访问记录、分类、时长排行
+5. 页面价值排行：基于 PVS 算法（时长×深度交互项）排序，识别高价值阅读内容
+6. 时光回溯：时间轴可视化，支持滚轮缩放/拖拽平移，回看任意时段浏览行为
+7. 知识图谱：域名关联网络图，节点=域名，边=页面跳转，聚类=分类，枢纽=高频跳转中心
+8. 灵感碎片：自动捕获 Ctrl+C 复制内容，按域名/关键词分类，支持搜索
+9. AI 知识问答：基于本地浏览数据回答问题，支持多轮对话、斜杠命令选择数据类型
+10. AI 日报/周报：自动生成浏览总结和分析建议
+
+【PVS 页面价值评分算法】
+- 公式：PVS = w_time × log(T+1) × (1 + 0.3×D^0.8) + w_interact × T×D
+- T=有效时长(秒), D=最大滚动深度, w 按页面类型自适应
+- 长时间 + 深滚动 = 高价值；开着不看的页面自动归零
+
+【隐私设计】
+- 所有数据存储在本地 IndexedDB，不上传服务器
+- 支持敏感站点排除、密码框/OTP 复制排除
+- 数据可随时导出/导入/删除
+
+【AI 知识问答斜杠命令】
+- 输入 / 弹出菜单：自动/统计数据/页面排行/域名排行/灵感碎片/知识图谱/使用指南
+- 选择后 chip 标签显示当前数据类型，提交后自动重置
+
+【设置】
+- 主题：深色/浅色/跟随系统 + 6 色预设 + 自定义取色器
+- AI 开关：总开关 + 各功能独立开关
+- 域名管理：分类规则、自定义分类
+- 数据管理：导出/导入/重建统计`;
+
+  /** 保存对话历史到 storage（仅保留最近 3 轮 = 6 条） */
+  function saveQaHistory() {
+    const trimmed = qaConversationHistory.slice(-6);
+    chrome.runtime.sendMessage({
+      type: 'setSetting',
+      key: QA_HISTORY_KEY,
+      value: trimmed
+    }).catch(() => {});
+  }
+
+  /** 从 storage 加载对话历史并恢复 UI */
+  async function loadQaHistory() {
+    try {
+      const { value } = await chrome.runtime.sendMessage({
+        type: 'getSetting',
+        key: QA_HISTORY_KEY
+      });
+      if (Array.isArray(value) && value.length > 0) {
+        qaConversationHistory = value;
+        // 恢复 UI（仅清除消息气泡，保留欢迎空状态元素）
+        const chatEl = document.getElementById('qa-chat');
+        if (chatEl) {
+          chatEl.querySelectorAll('.qa-msg').forEach(el => el.remove());
+          hideQaWelcome();
+          for (const msg of qaConversationHistory) {
+            const contentEl = appendQaMessage(msg.role, '');
+            if (contentEl) {
+              if (msg.role === 'assistant' && msg.content) {
+                contentEl.innerHTML = DOMPurify.sanitize(marked.parse(msg.content));
+              } else {
+                contentEl.textContent = msg.content || '';
+              }
+            }
+          }
+          chatEl.scrollTop = chatEl.scrollHeight;
+        }
+        return true; // 有历史记录
+      }
+    } catch (err) {
+      console.error('[Trace QA] Load history failed:', err);
+    }
+    return false;
+  }
+
+  /** 清空对话历史（内存 + storage） */
+  function clearQaHistory() {
+    qaConversationHistory = [];
+    chrome.runtime.sendMessage({
+      type: 'setSetting',
+      key: QA_HISTORY_KEY,
+      value: []
+    }).catch(() => {});
+  }
+
+  // ==================== 斜杠命令 ====================
+
+  /** 获取斜杠菜单所有项 */
+  function getSlashMenuItems() {
+    const menu = document.getElementById('qa-slash-menu');
+    if (!menu) return [];
+    return Array.from(menu.querySelectorAll('.qa-slash-item'));
+  }
+
+  /** 高亮斜杠菜单指定索引项 */
+  function setSlashMenuHighlight(index) {
+    const items = getSlashMenuItems();
+    if (items.length === 0) return;
+    // 循环范围
+    if (index < 0) index = items.length - 1;
+    if (index >= items.length) index = 0;
+    slashMenuIndex = index;
+    items.forEach((item, i) => {
+      item.classList.toggle('active', i === index);
+    });
+    // 滚动可见
+    if (items[index]) {
+      items[index].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  /** 显示斜杠命令菜单 */
+  function showSlashMenu() {
+    const menu = document.getElementById('qa-slash-menu');
+    if (!menu) return;
+    menu.style.display = 'block';
+    slashMenuVisible = true;
+    // 初始高亮当前选中项，否则默认第一项
+    const items = getSlashMenuItems();
+    let initIndex = items.findIndex(item => item.dataset.type === qaSelectedDataType);
+    if (initIndex < 0) initIndex = 0;
+    setSlashMenuHighlight(initIndex);
+  }
+
+  /** 隐藏斜杠命令菜单 */
+  function hideSlashMenu() {
+    const menu = document.getElementById('qa-slash-menu');
+    if (menu) menu.style.display = 'none';
+    slashMenuVisible = false;
+    slashMenuIndex = -1;
+  }
+
+  /** 更新数据类型 chip */
+  function updateQaChip() {
+    const chip = document.getElementById('qa-data-chip');
+    if (!chip) return;
+    if (qaSelectedDataType === 'auto') {
+      chip.style.display = 'none';
+      return;
+    }
+    chip.style.display = 'inline-flex';
+    const info = QA_DATA_TYPE_LABELS[qaSelectedDataType];
+    const labelEl = chip.querySelector('.qa-data-chip-label');
+    if (labelEl && info) {
+      labelEl.textContent = `${info.icon} ${info.label}`;
+    }
+  }
+
+  /** 选择数据类型 */
+  function selectQaDataType(type) {
+    qaSelectedDataType = type;
+    updateQaChip();
+    hideSlashMenu();
+    // 清除输入框中的 "/"
+    const input = document.getElementById('qa-input');
+    if (input) {
+      input.value = input.value.replace(/^\/\s*/, '');
+      input.focus();
+    }
+  }
+
+  /** 星期几中文→数字映射 */
+  const WEEKDAY_MAP = { '一': 1, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '日': 0, '天': 0 };
+
+  /** 计算相对于 refDate 的某周几日期
+   * @param {Date} refDate - 参考日期（通常为今天）
+   * @param {number} weekdayNum - 0=周日, 1=周一, ..., 6=周六
+   * @param {number} weekOffset - 0=本周, -1=上周, 1=下周
+   * @returns {Date}
+   */
+  function getWeekdayDate(refDate, weekdayNum, weekOffset = 0) {
+    const d = new Date(refDate);
+    const currentDay = d.getDay();
+    let diff = weekdayNum - currentDay;
+    d.setDate(d.getDate() + diff + weekOffset * 7);
+    return d;
+  }
+
+  /** 时间范围识别：从用户问题提取日期范围 */
+  function parseTimeRange(question) {
+    const now = new Date();
+    const todayStr = formatDate(now);
+    const isCompare = /相比|对比|比较|环比|同比|VS|vs/.test(question);
+
+    // 上周X（如"上周五"）
+    let m = question.match(/上周([一二三四五六日天])/);
+    if (m) {
+      const wd = WEEKDAY_MAP[m[1]];
+      const d = getWeekdayDate(now, wd, -1);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: `上周${m[1]}至今天` };
+      return { start: ds, end: ds, label: `上周${m[1]}` };
+    }
+    // 本周X / 这周X（如"本周三"）
+    m = question.match(/[本这]周([一二三四五六日天])/);
+    if (m) {
+      const wd = WEEKDAY_MAP[m[1]];
+      const d = getWeekdayDate(now, wd, 0);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: `本周${m[1]}至今天` };
+      return { start: ds, end: ds, label: `本周${m[1]}` };
+    }
+    // 下周X（如"下周一"）
+    m = question.match(/下周([一二三四五六日天])/);
+    if (m) {
+      const wd = WEEKDAY_MAP[m[1]];
+      const d = getWeekdayDate(now, wd, 1);
+      const ds = formatDate(d);
+      return { start: ds, end: ds, label: `下周${m[1]}` };
+    }
+    // 周X（无前缀，如"周五"——指本周的某天）
+    m = question.match(/(?<![上周本这下])周([一二三四五六日天])/);
+    if (m) {
+      const wd = WEEKDAY_MAP[m[1]];
+      const d = getWeekdayDate(now, wd, 0);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: `周${m[1]}至今天` };
+      return { start: ds, end: ds, label: `周${m[1]}` };
+    }
+    // 星期X（如"星期五"）
+    m = question.match(/星期([一二三四五六日天])/);
+    if (m) {
+      const wd = WEEKDAY_MAP[m[1]];
+      const d = getWeekdayDate(now, wd, 0);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: `星期${m[1]}至今天` };
+      return { start: ds, end: ds, label: `星期${m[1]}` };
+    }
+
+    if (/今天|今日/.test(question)) {
+      return { start: todayStr, end: todayStr, label: '今天' };
+    }
+    if (/昨天|昨日/.test(question)) {
+      const d = new Date(now); d.setDate(d.getDate() - 1);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: '昨天至今天' };
+      return { start: ds, end: ds, label: '昨天' };
+    }
+    if (/前天/.test(question)) {
+      const d = new Date(now); d.setDate(d.getDate() - 2);
+      const ds = formatDate(d);
+      if (isCompare) return { start: ds, end: todayStr, label: '前天至今天' };
+      return { start: ds, end: ds, label: '前天' };
+    }
+    if (/上周|上一周/.test(question)) {
+      const end = new Date(now); end.setDate(end.getDate() - 7);
+      const start = new Date(now); start.setDate(start.getDate() - 13);
+      if (isCompare) return { start: formatDate(start), end: todayStr, label: '上周至今天' };
+      return { start: formatDate(start), end: formatDate(end), label: '上周' };
+    }
+    if (/本周|这周|这一周/.test(question)) {
+      const start = new Date(now); start.setDate(start.getDate() - 6);
+      return { start: formatDate(start), end: todayStr, label: '本周' };
+    }
+    if (/这个月|本月|近?30天|最近一个月/.test(question)) {
+      const start = new Date(now); start.setDate(start.getDate() - 29);
+      return { start: formatDate(start), end: todayStr, label: '近30天' };
+    }
+    if (/最近|近来/.test(question)) {
+      const start = new Date(now); start.setDate(start.getDate() - 6);
+      return { start: formatDate(start), end: todayStr, label: '最近一周' };
+    }
+    // 默认：今天
+    return { start: todayStr, end: todayStr, label: '今天' };
+  }
+
+  /** 数据类型识别 */
+  function detectDataType(question) {
+    if (/复制|碎片|剪贴|收藏.*内容/.test(question)) return 'snippets';
+    if (/时间|时长|花了|多少分钟|多少小时|对比|趋势/.test(question)) return 'stats';
+    // 默认：浏览会话
+    return 'sessions';
+  }
+
+  /** 从问题中提取查询关键词（简单停用词过滤） */
+  function extractQueryKeywords(question) {
+    const stopWords = new Set(['的', '了', '在', '是', '我', '有', '和', '就', '不', '都', '上', '也', '到', '说', '要', '看', '过', '什么', '怎么', '哪些', '哪个', '多少', '关于', '今天', '今日', '昨天', '昨日', '本周', '这周', '上周', '这个月', '本月', '最近', ' lately', 'the', 'a', 'an', 'is', 'are', 'was', 'were', 'what', 'which', 'how', 'many', 'much', 'about', 'did', 'do', 'have', 'i']);
+    // 提取引号内的关键词
+    const quoted = question.match(/[「""']([^「""']+)[」""']/g);
+    if (quoted) {
+      return quoted.map(s => s.replace(/[「""']/g, '').trim()).filter(s => s.length > 0);
+    }
+    // 提取英文单词
+    const enWords = (question.match(/[a-zA-Z]{2,}/g) || []).map(w => w.toLowerCase());
+    // 提取中文词组（2-4字连续中文）
+    const cnText = question.replace(/[^\u4e00-\u9fa5]/g, ' ');
+    const cnChunks = cnText.split(/\s+/).filter(s => s.length >= 2);
+    const cnWords = [];
+    cnChunks.forEach(chunk => {
+      for (let n = 4; n >= 2; n--) {
+        for (let i = 0; i <= chunk.length - n; i++) {
+          const w = chunk.slice(i, i + n);
+          if (!stopWords.has(w)) cnWords.push(w);
+        }
+      }
+    });
+    // 合并去重
+    const all = [...new Set([...enWords, ...cnWords])].filter(w => !stopWords.has(w) && w.length >= 2);
+    return all.slice(0, 8);
+  }
+
+  /** 枚举日期范围内的所有日期 */
+  function enumerateDates(startDate, endDate) {
+    const dates = [];
+    const d = new Date(startDate);
+    const end = new Date(endDate);
+    while (d <= end) {
+      dates.push(formatDate(d));
+      d.setDate(d.getDate() + 1);
+    }
+    return dates;
+  }
+
+  /** 判断是否为宽泛查询（"我看了什么"类，不包含具体主题关键词） */
+  function isBroadQuery(question) {
+    return /哪些内容|看了什么|浏览了什么|阅读了什么|看了哪些|浏览了哪些|阅读了哪些|看过哪些|浏览过哪些|阅读过哪些|读过哪些|读过什么|看过什么|看过啥|什么内容|大概哪些|有哪些|看了啥|浏览啥|看了些|浏览了些|阅读了些|哪些文章|哪些页面|哪些网站|认真看|仔细看|浏览了哪些内容|看了哪些内容/.test(question);
+  }
+
+  /** 数据检索：根据意图从 IndexedDB 检索相关数据 */
+  async function retrieveContext(question, explicitDataType) {
+    const timeRange = parseTimeRange(question);
+    const dataType = (explicitDataType && explicitDataType !== 'auto') ? explicitDataType : detectDataType(question);
+    // 宽泛查询不提取关键词，避免误过滤
+    const keywords = isBroadQuery(question) ? [] : extractQueryKeywords(question);
+    const context = {};
+
+    // 1. 始终获取时间范围内的 dailyStats
+    const dates = enumerateDates(timeRange.start, timeRange.end);
+    if (dates.length > 31) {
+      dates.splice(0, dates.length - 31); // 最多31天
+    }
+    const statsResults = await Promise.all(dates.map(d =>
+      chrome.runtime.sendMessage({ type: 'getDailyStats', date: d })
+    ));
+    context.stats = statsResults.map((r, i) => ({
+      date: dates[i],
+      ...(r.stats || {})
+    })).filter(s => s.totalDuration > 0);
+
+    // 2. 根据数据类型获取详细数据
+    if (dataType === 'sessions' || dataType === 'pages') {
+      const { sessions } = await chrome.runtime.sendMessage({
+        type: 'searchSessions',
+        startDate: timeRange.start,
+        endDate: timeRange.end,
+        keywords: keywords.length > 0 ? keywords : null,
+        limit: 50
+      });
+      // 用 TraceScoring 计算 PVS 排序
+      if (typeof TraceScoring !== 'undefined' && TraceScoring.aggregateAndScore && sessions) {
+        const scored = TraceScoring.aggregateAndScore(sessions).slice(0, 15);
+        // 补充 summary 和 keywords（aggregateAndScore 不携带这两个字段）
+        scored.forEach(p => {
+          const src = (p.sessions || []).find(s => s.summary) || (p.sessions || [])[0];
+          if (src) {
+            p.summary = src.summary || '';
+            p.keywords = src.keywords || [];
+          }
+          // 删除 sessions 子数组，避免 JSON.stringify 体积膨胀导致 trimContextForBudget 误裁
+          delete p.sessions;
+        });
+        context.sessions = scored;
+      } else {
+        context.sessions = (sessions || []).slice(0, 15);
+      }
+    }
+
+    if (dataType === 'domains') {
+      // 按域名聚合 sessions
+      const { sessions } = await chrome.runtime.sendMessage({
+        type: 'searchSessions',
+        startDate: timeRange.start,
+        endDate: timeRange.end,
+        keywords: null,
+        limit: 200
+      });
+      if (sessions) {
+        const domainMap = {};
+        for (const s of sessions) {
+          if (!s.domain) continue;
+          if (!domainMap[s.domain]) {
+            domainMap[s.domain] = {
+              domain: s.domain,
+              category: s.category || '其他',
+              totalDuration: 0,
+              visitCount: 0,
+              pageCount: 0,
+              maxScrollDepth: 0,
+              titles: []
+            };
+          }
+          const d = domainMap[s.domain];
+          d.totalDuration += Math.min(s.duration || 0, 3600000);
+          d.visitCount++;
+          d.maxScrollDepth = Math.max(d.maxScrollDepth, s.maxScrollDepth || 0);
+          if (s.title && !d.titles.includes(s.title)) {
+            d.titles.push(s.title);
+          }
+        }
+        // 按时长排序，取 Top 15
+        context.domains = Object.values(domainMap)
+          .sort((a, b) => b.totalDuration - a.totalDuration)
+          .slice(0, 15)
+          .map(d => ({
+            ...d,
+            titles: d.titles.slice(0, 5) // 每个域名最多保留5个标题
+          }));
+      }
+    }
+
+    if (dataType === 'snippets') {
+      // 按时间范围内的每一天获取灵感碎片，不使用问题关键词过滤
+      // （用户已通过斜杠命令明确选择数据类型，应返回全部碎片）
+      const snippetResults = await Promise.all(dates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getSnippets', date: d, limit: 50 })
+      ));
+      let allSnippets = snippetResults.flatMap(r => r.snippets || []);
+      // 按时间倒序，取 Top 30
+      allSnippets.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      context.snippets = allSnippets.slice(0, 30);
+    }
+
+    // 2b. 知识图谱数据
+    if (dataType === 'graph') {
+      // 图谱固定取最近 7 天数据
+      const now = new Date();
+      const graphDates = [];
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now); d.setDate(d.getDate() - i);
+        graphDates.push(formatDate(d));
+      }
+      const graphSessions = await Promise.all(graphDates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getSessions', date: d })
+      ));
+      const allSessions = graphSessions.flatMap(r => r.sessions || []);
+      if (typeof buildGraphData === 'function' && allSessions.length > 0) {
+        const graphData = buildGraphData(allSessions);
+        // 只保留关键信息，避免体积过大
+        context.graph = {
+          totalNodes: graphData.totalNodes,
+          totalEdges: graphData.totalEdges,
+          clusters: graphData.clusters,
+          hubNodes: (graphData.hubNodes || []).slice(0, 10).map(n => ({
+            domain: n.id,
+            category: n.category,
+            duration: n.duration,
+            visitCount: n.visitCount,
+            degree: n.degree
+          })),
+          topEdges: (graphData.edges || [])
+            .sort((a, b) => b.weight - a.weight)
+            .slice(0, 20)
+            .map(e => ({
+              source: e.source,
+              target: e.target,
+              weight: e.weight
+            })),
+          avgDuration: graphData.avgDuration,
+          avgDegree: graphData.avgDegree
+        };
+      }
+    }
+
+    // 2c. 使用指南
+    if (dataType === 'guide') {
+      context.guide = TRACE_GUIDE_TEXT;
+    }
+
+    // 3. 阅读质量（如果时间范围内天数 <= 7）
+    if (context.stats.length > 0 && dates.length <= 7) {
+      const readingResults = await Promise.all(dates.map(d =>
+        chrome.runtime.sendMessage({ type: 'getReadingSummary', date: d })
+      ));
+      context.readingQuality = readingResults;
+    }
+
+    return { context, timeRange, dataType, keywords };
+  }
+
+  /** 粗略估算 token 数 */
+  function estimateTokens(text) {
+    return Math.ceil(text.length / 3);
+  }
+
+  /** Token 预算控制 */
+  function trimContextForBudget(context, maxContextTokens) {
+    const maxT = maxContextTokens || 5000;
+    let used = 0;
+    const result = { ...context };
+
+    if (result.stats) {
+      used += estimateTokens(JSON.stringify(result.stats));
+    }
+    if (result.sessions) {
+      const sessionsStr = JSON.stringify(result.sessions);
+      if (used + estimateTokens(sessionsStr) > maxT) {
+        while (result.sessions.length > 0 && used + estimateTokens(JSON.stringify(result.sessions)) > maxT) {
+          result.sessions.pop();
+        }
+      }
+      used += estimateTokens(JSON.stringify(result.sessions));
+    }
+    if (result.snippets) {
+      const snipStr = JSON.stringify(result.snippets);
+      if (used + estimateTokens(snipStr) > maxT) {
+        result.snippets = result.snippets.slice(0, 5);
+      }
+    }
+    if (result.domains) {
+      const domStr = JSON.stringify(result.domains);
+      if (used + estimateTokens(domStr) > maxT) {
+        while (result.domains.length > 0 && used + estimateTokens(JSON.stringify(result.domains)) > maxT) {
+          result.domains.pop();
+        }
+      }
+    }
+    if (result.graph) {
+      const graphStr = JSON.stringify(result.graph);
+      if (used + estimateTokens(graphStr) > maxT) {
+        // 优先裁剪 topEdges，再裁剪 hubNodes
+        if (result.graph.topEdges) {
+          while (result.graph.topEdges.length > 5 && used + estimateTokens(JSON.stringify(result.graph)) > maxT) {
+            result.graph.topEdges.pop();
+          }
+        }
+        if (result.graph.hubNodes) {
+          while (result.graph.hubNodes.length > 3 && used + estimateTokens(JSON.stringify(result.graph)) > maxT) {
+            result.graph.hubNodes.pop();
+          }
+        }
+      }
+    }
+    // guide 是纯文本常量，不裁剪
+    return result;
+  }
+
+  /** 将 context 格式化为 Prompt 文本 */
+  function formatContextForPrompt(context) {
+    const parts = [];
+
+    // 宏观统计
+    if (context.stats && context.stats.length > 0) {
+      const totalDuration = context.stats.reduce((s, d) => s + (d.totalDuration || 0), 0);
+      const totalPages = context.stats.reduce((s, d) => s + (d.pageCount || 0), 0);
+      const totalDomains = context.stats.reduce((s, d) => s + (d.domainCount || 0), 0);
+      parts.push(`【时间范围】${context.stats[0].date} ~ ${context.stats[context.stats.length - 1].date}（共 ${context.stats.length} 天，总时长 ${formatDuration(totalDuration)}，访问 ${totalPages} 个页面，${totalDomains} 个域名）`);
+
+      // 分类分布
+      const allCats = {};
+      context.stats.forEach(s => {
+        Object.entries(s.categoryBreakdown || {}).forEach(([cat, ms]) => {
+          allCats[cat] = (allCats[cat] || 0) + ms;
+        });
+      });
+      const catLines = Object.entries(allCats).sort((a, b) => b[1] - a[1])
+        .map(([cat, ms]) => `${cat}: ${formatDuration(ms)}`).join('\n');
+      parts.push(`【分类分布】\n${catLines}`);
+
+      // Top 域名
+      const allDomains = {};
+      context.stats.forEach(s => {
+        (s.topDomains || []).forEach(d => {
+          if (!allDomains[d.domain]) allDomains[d.domain] = { duration: 0, visits: 0, category: d.category };
+          allDomains[d.domain].duration += d.duration || 0;
+          allDomains[d.domain].visits += d.visits || 0;
+        });
+      });
+      const domainLines = Object.entries(allDomains).sort((a, b) => b[1].duration - a[1].duration).slice(0, 8)
+        .map(([domain, v]) => `${domain} (${v.category}): ${formatDuration(v.duration)}, ${v.visits}次访问`).join('\n');
+      if (domainLines) parts.push(`【Top 域名】\n${domainLines}`);
+
+      // 活跃时段（取前3个高峰小时）
+      const allHours = new Array(24).fill(0);
+      context.stats.forEach(s => {
+        (s.hourlyDistribution || []).forEach((sec, h) => { allHours[h] += sec || 0; });
+      });
+      const peakHours = allHours.map((sec, h) => ({ h, sec }))
+        .filter(x => x.sec > 0)
+        .sort((a, b) => b.sec - a.sec)
+        .slice(0, 3)
+        .map(x => `${x.h}:00-${x.h + 1}:00 (${formatDuration(x.sec * 1000)})`)
+        .join(', ');
+      if (peakHours) parts.push(`【活跃时段】${peakHours}`);
+    }
+
+    // 高价值页面（含摘要和关键词）
+    if (context.sessions && context.sessions.length > 0) {
+      const pageLines = context.sessions.slice(0, 15).map((p, i) => {
+        const parts = [
+          `${i + 1}. ${p.title || p.url || '无标题'}`,
+          `[${p.category || '其他'}|${p.pageType || '未知'}]`,
+          `PVS:${p.pvs || 0}`,
+          `深度:${p.maxScrollDepth || 0}%`,
+          `时长:${formatDuration(p.totalDuration || 0)}`,
+          `访问${p.visitCount || 1}次`,
+          `域名:${p.domain || ''}`
+        ];
+        if (p.url) parts.push(`URL:${p.url}`);
+        if (p.summary) parts.push(`摘要:${p.summary.slice(0, 120)}`);
+        if (p.keywords && p.keywords.length > 0) parts.push(`关键词:${p.keywords.slice(0, 5).join(',')}`);
+        return parts.join(' ');
+      }).join('\n');
+      parts.push(`【高价值页面 Top 15】\n${pageLines}`);
+    }
+
+    // 域名排行
+    if (context.domains && context.domains.length > 0) {
+      const domainLines = context.domains.map((d, i) => {
+        const titles = d.titles.length > 0 ? ` 标题:${d.titles.slice(0, 3).join(' | ')}` : '';
+        return `${i + 1}. ${d.domain} [${d.category}] 时长:${formatDuration(d.totalDuration)} 访问${d.visitCount}次 深度:${d.maxScrollDepth}%${titles}`;
+      }).join('\n');
+      parts.push(`【域名排行 Top 15】\n${domainLines}`);
+    }
+
+    // 灵感碎片（增加文本长度）
+    if (context.snippets && context.snippets.length > 0) {
+      const snippetLines = context.snippets.slice(0, 10).map((s, i) =>
+        `${i + 1}. [${s.domain || ''}] ${(s.text || '').slice(0, 150)} 关键词:${(s.keywords || []).join(',')} URL:${s.url || ''}`
+      ).join('\n');
+      parts.push(`【灵感碎片 Top 10】\n${snippetLines}`);
+    }
+
+    // 知识图谱
+    if (context.graph) {
+      const g = context.graph;
+      parts.push(`【知识图谱（最近7天）】共 ${g.totalNodes} 个节点，${g.totalEdges} 条边，平均度 ${g.avgDegree || 0}`);
+      // 聚类
+      if (g.clusters) {
+        const clusterLines = Object.entries(g.clusters)
+          .sort((a, b) => b[1] - a[1])
+          .map(([cat, count]) => `${cat}: ${count} 个域名`)
+          .join('，');
+        parts.push(`聚类分布：${clusterLines}`);
+      }
+      // 枢纽节点
+      if (g.hubNodes && g.hubNodes.length > 0) {
+        const hubLines = g.hubNodes.map((n, i) =>
+          `${i + 1}. ${n.domain} [${n.category}] 度=${n.degree} 时长=${formatDuration(n.duration)} 访问${n.visitCount}次`
+        ).join('\n');
+        parts.push(`【枢纽节点 Top 10】\n${hubLines}`);
+      }
+      // 关联边
+      if (g.topEdges && g.topEdges.length > 0) {
+        const edgeLines = g.topEdges.map((e, i) =>
+          `${i + 1}. ${e.source} → ${e.target} (跳转${e.weight}次)`
+        ).join('\n');
+        parts.push(`【高频跳转路径 Top 20】\n${edgeLines}`);
+      }
+    }
+
+    // 使用指南
+    if (context.guide) {
+      parts.push(`【产品使用指南】\n${context.guide}`);
+    }
+
+    // 阅读质量
+    if (context.readingQuality && context.readingQuality.length > 0) {
+      const valid = context.readingQuality.filter(r => r && r.avgScrollDepth !== undefined);
+      if (valid.length > 0) {
+        const avgDepth = Math.round(valid.reduce((s, r) => s + r.avgScrollDepth, 0) / valid.length);
+        parts.push(`【阅读质量】平均深度 ${avgDepth}%，深读 ${valid.reduce((s, r) => s + (r.deepReadCount || 0), 0)} 次`);
+      }
+    }
+
+    return parts.join('\n\n') || '（当前时间范围内无足够数据）';
+  }
+
+  /** 构造 AI 调用的 messages */
+  function buildQaMessages(question, context, conversationHistory) {
+    const system = `你是一位个人知识分析助手，专门帮助用户回顾和分析他们的浏览数据。
+
+回答规则：
+1. 只基于提供的浏览数据回答，不要编造不在数据中的信息
+2. 如果数据不足以回答，坦诚告知用户，并建议哪些数据可以回答
+3. 回答要具体：引用页面标题、域名、时长、评分等具体数据
+4. 使用 Markdown 格式，适当使用列表和加粗
+5. 语言简洁，每次回答控制在 300 字以内（除非用户要求详细）
+6. 如果用户的问题涉及时间对比，请明确列出前后数据
+7. 可以给出轻量建议，但不要过度解读
+8. 如果用户追问上一轮对话中的内容（如"第一篇""那个"），请参考下方"上一轮参考数据"回答`;
+
+    const contextText = formatContextForPrompt(context);
+
+    const messages = [
+      { role: 'system', content: system },
+      { role: 'system', content: `以下是用户的浏览数据（仅供你参考，不要在回答中逐条复述）：\n\n${contextText}` }
+    ];
+
+    // 注入上一轮对话的参考数据（供追问引用）
+    const lastWithCtx = [...conversationHistory]
+      .reverse()
+      .find(m => m.role === 'assistant' && m.contextText);
+    if (lastWithCtx && lastWithCtx.contextText !== contextText) {
+      messages.push({
+        role: 'system',
+        content: `上一轮对话参考的浏览数据（用户追问时可引用其中内容）：\n\n${lastWithCtx.contextText}`
+      });
+    }
+
+    // 加入对话历史（最多保留最近 3 轮，只发送 role + content 给 AI）
+    const recentHistory = conversationHistory.slice(-6).map(m => ({
+      role: m.role,
+      content: m.content
+    }));
+    messages.push(...recentHistory);
+
+    // 当前问题
+    messages.push({ role: 'user', content: question });
+
+    return messages;
+  }
+
+  /** 追加一条聊天消息到 UI，返回内容元素 */
+  function appendQaMessage(role, content) {
+    const chatEl = document.getElementById('qa-chat');
+    if (!chatEl) return null;
+
+    const msgEl = document.createElement('div');
+    msgEl.className = `qa-msg ${role}`;
+
+    const avatar = document.createElement('div');
+    avatar.className = 'qa-msg-avatar';
+    avatar.textContent = role === 'user' ? '我' : 'AI';
+
+    const contentEl = document.createElement('div');
+    contentEl.className = 'qa-msg-content';
+    contentEl.textContent = content || '';
+
+    msgEl.appendChild(avatar);
+    msgEl.appendChild(contentEl);
+    chatEl.appendChild(msgEl);
+    chatEl.scrollTop = chatEl.scrollHeight;
+
+    return contentEl;
+  }
+
+  /** 显示欢迎空状态 */
+  function showQaWelcome() {
+    const welcome = document.getElementById('qa-welcome');
+    if (welcome) welcome.style.display = '';
+    const subtitle = document.querySelector('.qa-subtitle');
+    if (subtitle) subtitle.style.display = 'none';
+  }
+
+  /** 隐藏欢迎空状态 */
+  function hideQaWelcome() {
+    const welcome = document.getElementById('qa-welcome');
+    if (welcome) welcome.style.display = 'none';
+    const subtitle = document.querySelector('.qa-subtitle');
+    if (subtitle) subtitle.style.display = '';
+  }
+
+  /** 更新推荐问题 */
+  function updateQaSuggestions(context, timeRange) {
+    const container = document.getElementById('qa-suggestions');
+    if (!container) return;
+
+    const suggestions = [];
+    if (context.stats && context.stats.length > 0) {
+      suggestions.push('我在哪个分类上花的时间最多？');
+    }
+    if (context.sessions && context.sessions.length > 0) {
+      suggestions.push('第一篇页面我看了多久？');
+      suggestions.push('哪些页面只是扫了一眼？');
+    }
+    if (context.snippets && context.snippets.length > 0) {
+      suggestions.push('这些碎片有什么共同主题？');
+    }
+    if (timeRange && timeRange.label === '今天') {
+      suggestions.push('我今天的时间花销如何？');
+    }
+    while (suggestions.length < 3) {
+      const fillers = ['最近浏览最多的网站是哪个？', '我的时间使用时间总结？', '上周在工作类内容上花了多少时间？'];
+      const filler = fillers[suggestions.length % fillers.length];
+      if (!suggestions.includes(filler)) suggestions.push(filler);
+      else break;
+    }
+
+    container.innerHTML = '';
+    suggestions.slice(0, 4).forEach(text => {
+      const btn = document.createElement('button');
+      btn.className = 'qa-suggestion-btn';
+      btn.textContent = text;
+      btn.addEventListener('click', () => {
+        const input = document.getElementById('qa-input');
+        if (input) {
+          input.value = text;
+          handleQaSubmit(text);
+        }
+      });
+      container.appendChild(btn);
+    });
+  }
+
+  /** 主流程：处理用户提问 */
+  async function handleQaSubmit(question) {
+    const trimmedQ = (question || '').trim();
+    if (!trimmedQ) return;
+
+    // 如果上一次请求未完成，先中止
+    if (qaCurrentController) {
+      qaCurrentController.abort();
+      qaCurrentController = null;
+    }
+
+    // 隐藏欢迎空状态
+    hideQaWelcome();
+
+    // 渲染用户消息
+    appendQaMessage('user', trimmedQ);
+
+    // 清空输入框
+    const inputEl = document.getElementById('qa-input');
+    if (inputEl) inputEl.value = '';
+
+    // 禁用发送按钮
+    const sendBtn = document.getElementById('qa-send');
+    if (sendBtn) sendBtn.disabled = true;
+
+    // 显示 AI 正在思考
+    const aiContentEl = appendQaMessage('assistant', '');
+    if (aiContentEl) {
+      aiContentEl.innerHTML = '<span class="qa-typing"><span></span><span></span><span></span></span> 正在检索浏览数据...';
+    }
+
+    try {
+      // 1. 检索数据（传入用户选择的数据类型）
+      const { context, timeRange } = await retrieveContext(trimmedQ, qaSelectedDataType);
+
+      // 2. Token 预算控制
+      const trimmedContext = trimContextForBudget(context);
+
+      // 3. 构造 messages
+      const messages = buildQaMessages(trimmedQ, trimmedContext, qaConversationHistory);
+
+      // 4. 流式调用
+      if (aiContentEl) aiContentEl.textContent = '';
+      qaCurrentController = new AbortController();
+      let fullResponse = '';
+
+      for await (const chunk of callAIStream(messages, { maxTokens: 1024, temperature: 0.5 })) {
+        fullResponse += chunk;
+        if (aiContentEl) {
+          aiContentEl.textContent = fullResponse;
+          aiContentEl.scrollTop = aiContentEl.scrollHeight;
+          const chatEl = document.getElementById('qa-chat');
+          if (chatEl) chatEl.scrollTop = chatEl.scrollHeight;
+        }
+      }
+
+      // 5. 结束后 Markdown 渲染
+      if (aiContentEl && fullResponse) {
+        aiContentEl.innerHTML = DOMPurify.sanitize(marked.parse(fullResponse));
+      }
+
+      // 6. 更新对话历史（携带 contextText 供追问引用）
+      const ctxText = formatContextForPrompt(trimmedContext);
+      qaConversationHistory.push(
+        { role: 'user', content: trimmedQ },
+        { role: 'assistant', content: fullResponse, contextText: ctxText }
+      );
+      // 持久化到 storage
+      saveQaHistory();
+
+      // 7. 更新推荐问题
+      updateQaSuggestions(trimmedContext, timeRange);
+
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        if (aiContentEl) {
+          aiContentEl.textContent = (aiContentEl.textContent || '') + '\n\n[已取消]';
+        }
+      } else {
+        if (aiContentEl) {
+          aiContentEl.textContent = `[错误] ${err.message}`;
+        }
+        showToast(err.message, 'error');
+      }
+    } finally {
+      qaCurrentController = null;
+      if (sendBtn) sendBtn.disabled = false;
+      // 重置数据类型选择
+      qaSelectedDataType = 'auto';
+      updateQaChip();
+      if (inputEl) inputEl.focus();
+    }
+  }
+
+  /** 初始化 QA 视图 */
+  function loadQaView() {
+    if (!qaInitialized) {
+      const input = document.getElementById('qa-input');
+      const sendBtn = document.getElementById('qa-send');
+      const clearBtn = document.getElementById('qa-clear');
+
+      if (sendBtn) {
+        sendBtn.addEventListener('click', () => {
+          const text = input ? input.value : '';
+          handleQaSubmit(text);
+        });
+      }
+
+      if (input) {
+        input.addEventListener('keydown', (e) => {
+          // 斜杠命令：输入框为空或在行首输入 / 时触发
+          if (e.key === '/' && (input.value === '' || input.value.endsWith('\n'))) {
+            e.preventDefault();
+            showSlashMenu();
+            return;
+          }
+          // 斜杠菜单打开时支持键盘上下导航
+          if (slashMenuVisible) {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setSlashMenuHighlight(slashMenuIndex + 1);
+              return;
+            }
+            if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              setSlashMenuHighlight(slashMenuIndex - 1);
+              return;
+            }
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              const items = getSlashMenuItems();
+              if (slashMenuIndex >= 0 && slashMenuIndex < items.length) {
+                selectQaDataType(items[slashMenuIndex].dataset.type);
+              }
+              return;
+            }
+          }
+          // Escape 关闭菜单
+          if (e.key === 'Escape') {
+            hideSlashMenu();
+            return;
+          }
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleQaSubmit(input.value);
+          }
+        });
+        // 输入时如果清空了内容，重置为 auto
+        input.addEventListener('input', () => {
+          if (input.value === '') {
+            qaSelectedDataType = 'auto';
+            updateQaChip();
+          }
+        });
+      }
+
+      // 斜杠菜单项点击 + 鼠标悬停高亮同步
+      const slashMenu = document.getElementById('qa-slash-menu');
+      if (slashMenu) {
+        slashMenu.querySelectorAll('.qa-slash-item').forEach((item, idx) => {
+          item.addEventListener('click', () => {
+            selectQaDataType(item.dataset.type);
+          });
+          // 鼠标悬停时更新键盘高亮位置
+          item.addEventListener('mouseenter', () => {
+            setSlashMenuHighlight(idx);
+          });
+          item.addEventListener('mousemove', () => {
+            setSlashMenuHighlight(idx);
+          });
+        });
+      }
+
+      // chip 清除按钮
+      const chipClear = document.querySelector('.qa-data-chip-clear');
+      if (chipClear) {
+        chipClear.addEventListener('click', () => {
+          qaSelectedDataType = 'auto';
+          updateQaChip();
+        });
+      }
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', () => {
+          clearQaHistory();
+          const chatEl = document.getElementById('qa-chat');
+          if (chatEl) chatEl.querySelectorAll('.qa-msg').forEach(el => el.remove());
+          // 重新显示欢迎空状态
+          showQaWelcome();
+          updateQaSuggestions({}, null);
+        });
+      }
+
+      // 能力卡片点击 → 直接发送预设问题
+      document.querySelectorAll('.qa-capability-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const prompt = card.dataset.prompt;
+          if (prompt) handleQaSubmit(prompt);
+        });
+      });
+
+      // 起始提示语点击 → 填入输入框并发送
+      document.querySelectorAll('.qa-starter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const text = btn.textContent.trim();
+          if (text) handleQaSubmit(text);
+        });
+      });
+
+      qaInitialized = true;
+    }
+
+    // 尝试恢复历史对话，无历史则显示欢迎空状态
+    const chatEl = document.getElementById('qa-chat');
+    if (chatEl && chatEl.querySelectorAll('.qa-msg').length === 0) {
+      loadQaHistory().then(hasHistory => {
+        if (!hasHistory) {
+          showQaWelcome();
+        }
+        updateQaSuggestions({}, null);
+      });
+    }
+
+    // 聚焦输入框
+    const inputEl = document.getElementById('qa-input');
+    if (inputEl) inputEl.focus();
+  }
 
   // ==================== 知识图谱视图 ====================
 

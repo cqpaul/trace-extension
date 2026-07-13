@@ -42,6 +42,13 @@
             <span>域名管理</span>
           </button>
         </div>
+        <div class="nav-group ai-feature" id="ai-nav-group">
+          <div class="nav-group-label">AI 助手</div>
+          <button class="nav-item ai-feature" data-view="qa" role="tab" aria-selected="false">
+            <span class="nav-icon" data-icon="sparkles" data-size="18"></span>
+            <span>知识问答</span>
+          </button>
+        </div>
       </nav>
       <div class="sidebar-footer">
         <button class="nav-item" data-view="guide" role="tab" aria-selected="false">
@@ -525,6 +532,131 @@
                   <button id="btn-node-ai-insight" class="btn-icon" title="生成 AI 解读"><span data-icon="sparkles" data-size="16"></span></button>
                 </div>
                 <div id="node-ai-insight-content" class="node-ai-insight-content"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI 知识问答 -->
+      <section id="view-qa" class="view-section">
+        <header class="view-header">
+          <h2>AI 知识问答</h2>
+        </header>
+        <div class="qa-container">
+          <p class="qa-subtitle" style="display:none;">对你的浏览数据提问，AI 基于本地数据回答</p>
+          <div class="qa-chat" id="qa-chat">
+            <!-- 欢迎空状态 -->
+            <div class="qa-welcome" id="qa-welcome">
+              <div class="qa-welcome-hero">
+                <div class="qa-welcome-icon">🤖</div>
+                <h3 class="qa-welcome-title">AI 知识问答</h3>
+                <p class="qa-welcome-desc">对你的浏览数据提问，AI 基于本地数据回答<br>支持多轮对话，输入 <kbd>/</kbd> 可选择数据类型</p>
+              </div>
+              <div class="qa-capability-grid">
+                <div class="qa-capability-card" data-prompt="我今天的浏览时长是多少？">
+                  <span class="qa-capability-icon">📊</span>
+                  <div class="qa-capability-text">
+                    <strong>统计分析</strong>
+                    <small>时长、分类分布、活跃时段</small>
+                  </div>
+                </div>
+                <div class="qa-capability-card" data-prompt="今天认真看过哪些文章？">
+                  <span class="qa-capability-icon">📄</span>
+                  <div class="qa-capability-text">
+                    <strong>页面排行</strong>
+                    <small>PVS 评分排序的高价值页面</small>
+                  </div>
+                </div>
+                <div class="qa-capability-card" data-prompt="总结我今日的灵感碎片？">
+                  <span class="qa-capability-icon">💡</span>
+                  <div class="qa-capability-text">
+                    <strong>灵感碎片</strong>
+                    <small>复制收藏的文本内容</small>
+                  </div>
+                </div>
+                <div class="qa-capability-card" data-prompt="我的知识图谱是什么样的？">
+                  <span class="qa-capability-icon">🔗</span>
+                  <div class="qa-capability-text">
+                    <strong>知识图谱</strong>
+                    <small>域名关联网络与枢纽节点</small>
+                  </div>
+                </div>
+              </div>
+              <div class="qa-starter-prompts">
+                <p class="qa-starter-label">试试问我</p>
+                <div class="qa-starter-list">
+                  <button class="qa-starter-btn">今天认真看过哪些文章？</button>
+                  <button class="qa-starter-btn">上周在工作类内容上花了多少时间？</button>
+                  <button class="qa-starter-btn">我今天的时间花销如何？</button>
+                  <button class="qa-starter-btn">总结我今日的灵感碎片？</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="qa-suggestions" id="qa-suggestions"></div>
+          <div class="qa-input-area">
+            <div class="qa-input-header">
+              <div class="qa-data-chip" id="qa-data-chip" style="display:none;">
+                <span class="qa-data-chip-label"></span>
+                <button class="qa-data-chip-clear" title="清除">×</button>
+              </div>
+              <span class="qa-slash-hint">输入 <kbd>/</kbd> 选择数据类型</span>
+            </div>
+            <div class="qa-input-wrap">
+              <textarea id="qa-input" placeholder="问我任何关于你浏览数据的问题..." rows="2"></textarea>
+              <button id="qa-send" class="btn-primary">发送</button>
+              <button id="qa-clear" class="btn-secondary">清空对话</button>
+            </div>
+            <div class="qa-slash-menu" id="qa-slash-menu" style="display:none;">
+              <div class="qa-slash-item" data-type="auto">
+                <span class="qa-slash-icon">🤖</span>
+                <div class="qa-slash-text">
+                  <strong>自动</strong>
+                  <small>智能选择数据类型</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="stats">
+                <span class="qa-slash-icon">📊</span>
+                <div class="qa-slash-text">
+                  <strong>统计数据</strong>
+                  <small>时长、分类分布、活跃时段</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="pages">
+                <span class="qa-slash-icon">📄</span>
+                <div class="qa-slash-text">
+                  <strong>页面排行</strong>
+                  <small>PVS 评分排序的高价值页面</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="domains">
+                <span class="qa-slash-icon">🌐</span>
+                <div class="qa-slash-text">
+                  <strong>域名排行</strong>
+                  <small>按域名聚合的访问排行</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="snippets">
+                <span class="qa-slash-icon">💡</span>
+                <div class="qa-slash-text">
+                  <strong>灵感碎片</strong>
+                  <small>复制收藏的文本内容</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="graph">
+                <span class="qa-slash-icon">🔗</span>
+                <div class="qa-slash-text">
+                  <strong>知识图谱</strong>
+                  <small>域名关联网络、聚类、枢纽节点</small>
+                </div>
+              </div>
+              <div class="qa-slash-item" data-type="guide">
+                <span class="qa-slash-icon">📖</span>
+                <div class="qa-slash-text">
+                  <strong>使用指南</strong>
+                  <small>产品功能说明和用法</small>
+                </div>
               </div>
             </div>
           </div>
