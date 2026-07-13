@@ -2134,7 +2134,7 @@
         <div class="guide-hero-badge">◉ Trace（迹溯）v1.5.0</div>
         <div class="guide-hero-title">浏览时光，一目了然</div>
         <div class="guide-hero-subtitle">静默追踪 · 本地存储 · AI 洞察</div>
-        <div class="guide-hero-desc">Trace 在你浏览网页时自动记录每个页面的停留时长、阅读深度与跳转路径，所有数据仅保存在浏览器本地。无需打卡、无需记时——打开 Dashboard 即可查看今日概览、页面价值排行、知识图谱与全天浏览时间线。</div>
+        <div class="guide-hero-desc">Trace 在你浏览网页时静默记录每个页面的停留时长、阅读深度与跳转路径，所有数据仅保存在浏览器本地。无需打卡、无需记时——打开 Dashboard 即可查看概览、24 小时活跃分布、页面价值排行、知识图谱与全天时光回溯。</div>
         <div class="guide-hero-tags">
           <span class="guide-hero-tag">静默追踪</span>
           <span class="guide-hero-tag">阅读深度</span>
@@ -2181,7 +2181,7 @@
           <div class="guide-card">
             <div class="guide-card-icon">💡</div>
             <div class="guide-card-title">灵感碎片知识库</div>
-            <div class="guide-card-desc">在任意网页选中文字按 Ctrl+C，自动收录为带来源的灵感碎片。支持关键词搜索、AI 汇总提炼，可导出 CSV / Markdown 接入 Obsidian、Notion。</div>
+            <div class="guide-card-desc">在任意网页选中文字按 Ctrl+C，自动收录为带来源的灵感碎片，右下角即时弹出 Toast 确认。支持关键词搜索、AI 汇总提炼，可导出 CSV / Markdown 接入 Obsidian、Notion。</div>
           </div>
           <div class="guide-card">
             <div class="guide-card-icon">🛡️</div>
@@ -2245,7 +2245,7 @@
         <div class="guide-list">
           <div class="guide-item">
             <div class="guide-item-title">📅 日视图 · 看清每一天 <span class="guide-item-badge">核心</span></div>
-            <div class="guide-item-desc">选择任意日期，总时长、浏览网站数、浏览页面数、主要分类一目了然。24 小时分类曲线图展示全天活跃节奏，页面价值排行按 PVS 评分排序，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>顶部切换「今日 / 昨日 / 本周 / 上周」或点「自定义」用日历选日期；单击曲线图图例可过滤该分类，筛选提示条出现在图表下方；点击「今日印记」生成精美分享卡片。</div>
+            <div class="guide-item-desc">选择任意日期，总时长、浏览网站数、浏览页面数、主要分类一目了然。24 小时分类曲线图展示全天活跃节奏，虚线汇总叠加在分类曲线之上，一眼掌握每小时总花费；页面价值排行按 PVS 评分排序，域名排行展示各站停留时长与占比。<br><strong>小技巧：</strong>顶部切换「今日 / 昨日 / 本周 / 上周」或点「自定义」用日历选日期；单击曲线图图例可过滤该分类，筛选提示条出现在图表下方；点击「今日印记」生成精美分享卡片。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">📊 周视图 · 看见趋势</div>
@@ -2297,7 +2297,7 @@
             <div class="guide-tip-icon">📊</div>
             <div class="guide-tip-text">
               <div class="guide-tip-title">图例联动过滤</div>
-              <div class="guide-tip-desc">日视图和周视图的图表图例都支持单击过滤、双击恢复，是快速聚焦某类网站时长的最快捷方式。</div>
+              <div class="guide-tip-desc">日视图和周视图的图表图例都支持单击过滤、双击恢复，是快速聚焦某类网站时长的最快捷方式。24 小时曲线图上的虚线为汇总线，始终展示该小时所有分类的合计，即使筛选某分类也不消失。</div>
             </div>
           </div>
           <div class="guide-tip">
@@ -2373,7 +2373,7 @@
           </div>
           <div class="guide-item">
             <div class="guide-item-title">灵感捕手没有自动保存？</div>
-            <div class="guide-item-desc">请确保：①「设置 → 灵感」中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C（或右键复制）触发；③ 单条灵感碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
+            <div class="guide-item-desc">请确保：①「设置 → 灵感」中「启用灵感捕手」已勾选；② 选中文字后按 Ctrl+C 触发，复制成功后右下角会弹出 Toast 提示「灵感碎片已摘录」；③ 单条灵感碎片最多保存 200 字符，超出部分自动截断；④ 部分页面（如银行、支付）因安全策略无法注入内容脚本，故无法捕获。</div>
           </div>
           <div class="guide-item">
             <div class="guide-item-title">域名管理里的分类规则怎么设置？</div>

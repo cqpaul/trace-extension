@@ -259,7 +259,7 @@
               <h4><span class="guide-dot" style="background:#34d399"></span>如何使用？</h4>
               <ul>
                 <li>在设置中开启「<strong>灵感捕手</strong>」功能</li>
-                <li>浏览任意网页时，<strong>选中文字 + Ctrl+C 复制</strong>即可自动收录</li>
+                <li>浏览任意网页时，<strong>选中文字 + Ctrl+C 复制</strong>即可自动收录，右下角弹出 Toast 确认</li>
                 <li>单条碎片最多保存 <strong>200 字符</strong>，超出部分自动截断</li>
                 <li>所有碎片仅存储在<strong>本地 IndexedDB</strong>，不上传任何服务器</li>
               </ul>
@@ -590,7 +590,7 @@
             <div class="setting-row">
               <div class="setting-row-label">
                 <span class="setting-row-name">数据采集</span>
-                <span class="setting-row-desc">记录浏览时长与会话</span>
+                <span class="setting-row-desc">记录网页停留时长与浏览会话</span>
               </div>
               <input type="checkbox" id="setting-tracking" class="toggle" checked role="switch" aria-label="数据采集">
             </div>
@@ -619,7 +619,7 @@
             <div class="setting-row">
               <div class="setting-row-label">
                 <span class="setting-row-name">启用灵感捕手</span>
-                <span class="setting-row-desc">在任意网页快速保存摘录</span>
+                <span class="setting-row-desc">选中文字复制即自动收录</span>
               </div>
               <input type="checkbox" id="setting-snippets" class="toggle" role="switch" aria-label="灵感捕手">
             </div>
@@ -757,32 +757,32 @@
           <div class="stat-card">
             <span id="domain-modal-total" class="stat-value">0h 0m</span>
             <span class="stat-label">累计时长</span>
-            <span class="stat-desc">近30日累加</span>
+            <span class="stat-desc">历史累加</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-visits" class="stat-value">0</span>
             <span class="stat-label">访问次数</span>
-            <span class="stat-desc">近30日浏览次数</span>
+            <span class="stat-desc">历史浏览次数</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-avg" class="stat-value">0m</span>
             <span class="stat-label">平均停留</span>
-            <span class="stat-desc">近30日平均</span>
+            <span class="stat-desc">历史平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-depth" class="stat-value">-</span>
             <span class="stat-label">阅读深度</span>
-            <span class="stat-desc">近30日平均</span>
+            <span class="stat-desc">历史平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-purity" class="stat-value">-</span>
             <span class="stat-label">注意力纯度</span>
-            <span class="stat-desc">近30日平均</span>
+            <span class="stat-desc">历史平均</span>
           </div>
           <div class="stat-card">
             <span id="domain-modal-deep" class="stat-value">0</span>
             <span class="stat-label">深度阅读</span>
-            <span class="stat-desc">近30日深度阅读次数</span>
+            <span class="stat-desc">历史深度阅读次数</span>
           </div>
         </div>
         <div class="chart-card mb-3">
@@ -792,7 +792,7 @@
           </div>
         </div>
         <div class="chart-card" id="domain-modal-timeline-wrap">
-          <h4 class="sub-card-title">浏览时间线</h4>
+          <h4 class="sub-card-title">浏览时间轴</h4>
           <div id="domain-modal-timeline" class="timeline-list" style="max-height:280px;overflow-y:auto;padding-right:4px">
             <!-- 动态生成 -->
           </div>
@@ -1002,7 +1002,7 @@
         <div class="pvs-help-section">
           <h4>分类与筛选</h4>
           <ul class="pvs-help-list">
-            <li>每个域名自动匹配分类（工作 / 学习 / 娱乐 / 新闻 / 其他），可在"域名管理"中修改</li>
+            <li>每个域名自动匹配分类，可在「域名管理」中自定义归类规则</li>
             <li>点击上方柱状图的<strong>图例</strong>可按分类筛选排行表</li>
             <li>点击排行表中的域名可打开<strong>域名详情</strong>弹窗，查看 6 项深度指标</li>
           </ul>
