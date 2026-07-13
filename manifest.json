@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Trace（迹溯）- 浏览时光追踪",
   "version": "1.5.0",
-  "description": "静默追踪你的网页浏览时光，生成时间洞察报告。所有数据本地存储，隐私优先。",
+  "description": "静默追踪浏览时光，计算页面价值评分，构建知识图谱与灵感碎片库。支持 AI 知识问答，基于本地数据回答自然语言问题。所有数据本地存储，隐私优先。",
   "default_locale": "zh_CN",
   "permissions": [
     "tabs",

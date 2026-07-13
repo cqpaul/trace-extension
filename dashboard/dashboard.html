@@ -544,14 +544,14 @@
           <h2>AI 知识问答</h2>
         </header>
         <div class="qa-container">
-          <p class="qa-subtitle" style="display:none;">对你的浏览数据提问，AI 基于本地数据回答</p>
+          <p class="qa-subtitle" style="display:none;">问问你的浏览数据，AI 从本地 IndexedDB 检索并回答</p>
           <div class="qa-chat" id="qa-chat">
             <!-- 欢迎空状态 -->
             <div class="qa-welcome" id="qa-welcome">
               <div class="qa-welcome-hero">
                 <div class="qa-welcome-icon">🤖</div>
                 <h3 class="qa-welcome-title">AI 知识问答</h3>
-                <p class="qa-welcome-desc">对你的浏览数据提问，AI 基于本地数据回答<br>支持多轮对话，输入 <kbd>/</kbd> 可选择数据类型</p>
+                <p class="qa-welcome-desc">问问你的浏览数据，AI 从本地 IndexedDB 检索并回答<br>支持多轮对话与上下文追问，输入 <kbd>/</kbd> 选择数据类型</p>
               </div>
               <div class="qa-capability-grid">
                 <div class="qa-capability-card" data-prompt="我今天的浏览时长是多少？">
@@ -604,7 +604,7 @@
               <span class="qa-slash-hint">输入 <kbd>/</kbd> 选择数据类型</span>
             </div>
             <div class="qa-input-wrap">
-              <textarea id="qa-input" placeholder="问我任何关于你浏览数据的问题..." rows="2"></textarea>
+              <textarea id="qa-input" placeholder="问我任何关于浏览数据的问题，如"今天认真看了哪些文章"..." rows="2"></textarea>
               <button id="qa-send" class="btn-primary">发送</button>
               <button id="qa-clear" class="btn-secondary">清空对话</button>
             </div>
