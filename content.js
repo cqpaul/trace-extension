@@ -407,6 +407,57 @@
     return false;
   }
 
+  // 页面内 Toast 提示（自包含样式，不受宿主页面 CSS 影响）
+  let _traceToastTimer = null;
+  function showTraceToast(message, type) {
+    // 移除已有 toast
+    const existing = document.getElementById('trace-snippet-toast');
+    if (existing) existing.remove();
+    if (_traceToastTimer) { clearTimeout(_traceToastTimer); _traceToastTimer = null; }
+
+    const toast = document.createElement('div');
+    toast.id = 'trace-snippet-toast';
+    // 主色随类型变化
+    const accent = type === 'duplicate' ? '#a78bfa' : '#facc15';
+    toast.style.cssText = [
+      'position:fixed', 'bottom:24px', 'right:24px', 'z-index:2147483647',
+      'display:flex', 'align-items:center', 'gap:8px',
+      'padding:10px 16px', 'border-radius:10px',
+      'font-size:13px', 'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
+      'color:#1a1a1a', 'background:#ffffff',
+      'box-shadow:0 4px 20px rgba(0,0,0,0.15)',
+      'border-left:3px solid ' + accent,
+      'opacity:0', 'transform:translateY(8px)',
+      'transition:opacity 0.25s,transform 0.25s',
+      'pointer-events:none', 'max-width:320px',
+      'line-height:1.4'
+    ].join(';') + ';';
+
+    // 小图标点
+    const dot = document.createElement('span');
+    dot.style.cssText = 'width:8px;height:8px;border-radius:50%;background:' + accent + ';flex-shrink:0';
+    toast.appendChild(dot);
+
+    const text = document.createElement('span');
+    text.textContent = message;
+    toast.appendChild(text);
+
+    document.body.appendChild(toast);
+
+    // 入场动画
+    requestAnimationFrame(() => {
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateY(0)';
+    });
+
+    // 2 秒后淡出移除
+    _traceToastTimer = setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateY(8px)';
+      setTimeout(() => toast.remove(), 300);
+    }, 2000);
+  }
+
   document.addEventListener('copy', async () => {
     try {
       if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local || !chrome.runtime || !chrome.runtime.id) {
@@ -428,7 +479,7 @@
 
       const snippet = text.length > 200 ? text.substring(0, 200) + '...' : text;
 
-      await chrome.runtime.sendMessage({
+      const resp = await chrome.runtime.sendMessage({
         type: 'snippetCopied',
         data: {
           text: snippet,
@@ -438,6 +489,12 @@
           keywords: tracePageKeywords || []
         }
       });
+      // 根据返回结果显示 Toast
+      if (resp && resp.success && resp.duplicate) {
+        showTraceToast('灵感碎片已存在，未重复摘录', 'duplicate');
+      } else if (resp && resp.success) {
+        showTraceToast('灵感碎片已摘录', 'success');
+      }
       console.log('[Trace] Snippet captured:', snippet.slice(0, 40));
     } catch (err) {
       if (err.message && err.message.includes('Extension context invalidated')) {
