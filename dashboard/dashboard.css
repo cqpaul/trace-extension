@@ -37,7 +37,7 @@ body {
 
 .brand-icon {
   font-size: 20px;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 
 .brand-text {
@@ -75,7 +75,7 @@ body {
 
 .nav-item.active {
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 .nav-icon {
@@ -310,19 +310,19 @@ body {
 
 .cal-day.today {
   border-color: rgba(var(--theme-color-rgb, 59, 130, 246), 0.5);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   font-weight: 600;
 }
 
 .cal-day.selected {
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   color: var(--color-brand-on);
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(var(--theme-color-rgb, 59, 130, 246), 0.35);
 }
 
 .cal-day.selected:hover {
-  background: var(--theme-color-dark, #2563eb);
+  background: var(--theme-color-dark, #FFC400);
 }
 
 /* 周视图整周高亮 */
@@ -450,7 +450,7 @@ body {
 }
 
 .btn-primary {
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   border: none;
   color: var(--color-brand-on);
   padding: 8px 18px;
@@ -460,7 +460,7 @@ body {
   transition: background 0.2s;
 }
 
-.btn-primary:hover { background: var(--theme-color-dark, #2563eb); }
+.btn-primary:hover { background: var(--theme-color-dark, #FFC400); }
 
 .btn-primary:disabled,
 .btn-primary.loading,
@@ -532,7 +532,7 @@ body {
   height: 14px;
   border-radius: 50%;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   font-size: 10px;
   font-weight: 700;
   margin-left: 4px;
@@ -846,7 +846,7 @@ body {
 }
 
 .domain-row:hover::after {
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 
 .domain-row:hover {
@@ -962,7 +962,7 @@ body {
 }
 
 .cat-input:focus {
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
   box-shadow: 0 0 0 2px rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
 }
 
@@ -977,7 +977,7 @@ body {
 
 .domain-table .table-row.active {
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
-  border-left: 3px solid var(--theme-color, #3b82f6);
+  border-left: 3px solid var(--theme-color, #FFE600);
 }
 
 /* 域名列表固定高度 + 滚动 */
@@ -1146,7 +1146,7 @@ body {
 .snippet-card-header .snippet-checkbox {
   width: 16px;
   height: 16px;
-  accent-color: var(--theme-color, #3b82f6);
+  accent-color: var(--theme-color, #FFE600);
   cursor: pointer;
   flex-shrink: 0;
 }
@@ -1239,7 +1239,7 @@ body {
   padding: 2px 8px;
   border-radius: 4px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 .snippet-actions {
@@ -1281,7 +1281,7 @@ body {
   padding: 2px 8px;
   border-radius: 12px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   border: 1px solid rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
 }
 
@@ -1399,7 +1399,7 @@ body {
   padding: 14px;
   background: var(--color-bg-hover);
   border-radius: 12px;
-  border-left: 3px solid var(--theme-color, #3b82f6);
+  border-left: 3px solid var(--theme-color, #FFE600);
 }
 
 .timeline-time {
@@ -1438,7 +1438,7 @@ body {
   padding: 2px 8px;
   border-radius: 4px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.15);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 .timeline-url {
@@ -1448,7 +1448,7 @@ body {
 }
 
 .timeline-url a {
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   text-decoration: none;
   word-break: break-all;
 }
@@ -1635,7 +1635,7 @@ body {
 
 .guide-nav-item.active {
   color: var(--color-brand-on);
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   font-weight: 600;
   box-shadow: 0 2px 8px rgba(var(--theme-color-rgb, 59, 130, 246), 0.3);
 }
@@ -1672,7 +1672,7 @@ body {
   gap: 6px;
   font-size: 11px;
   font-weight: 600;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.1);
   padding: 4px 14px;
   border-radius: var(--radius-full);
@@ -1692,7 +1692,7 @@ body {
 .guide-hero-subtitle {
   font-size: 18px;
   font-weight: 600;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   line-height: 1.4;
   margin-bottom: 16px;
   position: relative;
@@ -1749,7 +1749,7 @@ body {
   height: 32px;
   border-radius: var(--radius-md);
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.1);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   font-size: 18px;
 }
 
@@ -1874,7 +1874,7 @@ body {
   font-size: 12px;
   font-family: var(--font-mono);
   background: var(--color-bg-surface);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   box-shadow: 0 1px 0 var(--color-border-default);
 }
 
@@ -1885,7 +1885,7 @@ body {
 .guide-item-badge {
   font-size: 10px;
   font-weight: 600;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.1);
   padding: 2px 8px;
   border-radius: var(--radius-full);
@@ -1925,7 +1925,7 @@ body {
   border-radius: 50%;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.08);
   border: 1.5px solid rgba(var(--theme-color-rgb, 59, 130, 246), 0.25);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   font-size: 13px;
   font-weight: 600;
   display: flex;
@@ -2476,7 +2476,7 @@ body {
 .filter-bar .btn-text {
   background: none;
   border: none;
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   font-size: 12px;
   cursor: pointer;
   padding: 2px 6px;
@@ -2619,13 +2619,13 @@ body {
 .snippet-select-all input[type="checkbox"] {
   width: 16px;
   height: 16px;
-  accent-color: var(--theme-color, #3b82f6);
+  accent-color: var(--theme-color, #FFE600);
   cursor: pointer;
 }
 
 .snippet-selected-count {
   font-size: 13px;
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 /* (checkbox 已移至 .snippet-card-header 内，此处保留兼容旧结构) */
@@ -2744,7 +2744,7 @@ body {
 }
 
 .toggle-switch input:checked + .toggle-slider {
-  background: var(--color-brand, #3b82f6);
+  background: var(--color-brand, #FFE600);
 }
 
 .toggle-switch input:checked + .toggle-slider::before {
@@ -2781,7 +2781,7 @@ body {
 }
 
 .ai-config-field input:focus {
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
 }
 
 .custom-select {
@@ -2808,7 +2808,7 @@ body {
 }
 
 .custom-select-trigger.active {
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
 }
 
 .custom-select-arrow {
@@ -2882,7 +2882,7 @@ body {
 }
 
 .ai-provider-select:focus {
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
 }
 
 .ai-provider-select option {
@@ -2983,7 +2983,7 @@ body {
 .ai-result-content.streaming::after {
   content: '▌';
   animation: blink 1s step-end infinite;
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 @keyframes blink {
@@ -3078,14 +3078,14 @@ body {
 .markdown-body blockquote {
   margin: 12px 0;
   padding: 10px 16px;
-  border-left: 3px solid var(--theme-color, #3b82f6);
+  border-left: 3px solid var(--theme-color, #FFE600);
   background: rgba(59, 130, 246, 0.06);
   border-radius: 0 8px 8px 0;
   color: var(--color-text-secondary);
 }
 
 .markdown-body a {
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   text-decoration: none;
 }
 
@@ -3161,7 +3161,7 @@ body {
 
 .ai-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, var(--color-brand), var(--theme-color-light, #60a5fa), var(--color-brand));
+  background: linear-gradient(90deg, var(--color-brand), var(--theme-color-light, #FFF07A), var(--color-brand));
   background-size: 200% 100%;
   border-radius: var(--radius-full);
   width: 40%;
@@ -3202,7 +3202,7 @@ body {
   padding: 12px 20px;
   border-radius: 50px;
   border: none;
-  background: linear-gradient(135deg, var(--theme-color, #3b82f6), var(--theme-color-light, #60a5fa));
+  background: linear-gradient(135deg, var(--theme-color, #FFE600), var(--theme-color-light, #FFF07A));
   color: var(--color-brand-on);
   font-size: 14px;
   font-weight: 600;
@@ -3320,7 +3320,7 @@ body {
   width: 18px;
   height: 2px;
   border-radius: 1px;
-  background: linear-gradient(to right, rgba(var(--theme-color-rgb, 59, 130, 246), 0.4), var(--theme-color-light, #60a5fa));
+  background: linear-gradient(to right, rgba(var(--theme-color-rgb, 59, 130, 246), 0.4), var(--theme-color-light, #FFF07A));
   box-shadow: 0 0 4px rgba(var(--theme-color-rgb, 59, 130, 246), 0.3);
 }
 
@@ -3329,9 +3329,9 @@ body {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--legend-color, var(--theme-color, #3b82f6));
+  background: var(--legend-color, var(--theme-color, #FFE600));
   border: 1.5px solid var(--color-bg-surface);
-  box-shadow: 0 0 0 1px var(--legend-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 1px var(--legend-color, var(--theme-color, #FFE600));
 }
 
 .legend-icon {
@@ -3449,40 +3449,40 @@ body {
 
 .timeline-h-point:hover .timeline-h-dot {
   transform: scale(1.4);
-  box-shadow: 0 0 0 3px var(--point-color, var(--theme-color, #3b82f6)), 0 0 18px var(--point-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 3px var(--point-color, var(--theme-color, #FFE600)), 0 0 18px var(--point-color, var(--theme-color, #FFE600));
 }
 
 .timeline-h-point.active .timeline-h-dot {
   transform: scale(1.5);
-  box-shadow: 0 0 0 4px var(--point-color, var(--theme-color, #3b82f6)), 0 0 22px var(--point-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 4px var(--point-color, var(--theme-color, #FFE600)), 0 0 22px var(--point-color, var(--theme-color, #FFE600));
 }
 
 .timeline-h-dot {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: var(--point-color, var(--theme-color, #3b82f6));
+  background: var(--point-color, var(--theme-color, #FFE600));
   border: 2.5px solid var(--color-bg-surface);
-  box-shadow: 0 0 0 2px var(--point-color, var(--theme-color, #3b82f6)), 0 0 8px var(--point-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 2px var(--point-color, var(--theme-color, #FFE600)), 0 0 8px var(--point-color, var(--theme-color, #FFE600));
   transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
   animation: dotPulse 3s ease-in-out infinite;
 }
 
 @keyframes dotPulse {
-  0%, 100% { box-shadow: 0 0 0 2px var(--point-color, var(--theme-color, #3b82f6)), 0 0 8px var(--point-color, var(--theme-color, #3b82f6)); }
-  50% { box-shadow: 0 0 0 3px var(--point-color, var(--theme-color, #3b82f6)), 0 0 14px var(--point-color, var(--theme-color, #3b82f6)); }
+  0%, 100% { box-shadow: 0 0 0 2px var(--point-color, var(--theme-color, #FFE600)), 0 0 8px var(--point-color, var(--theme-color, #FFE600)); }
+  50% { box-shadow: 0 0 0 3px var(--point-color, var(--theme-color, #FFE600)), 0 0 14px var(--point-color, var(--theme-color, #FFE600)); }
 }
 
 .timeline-h-point:hover .timeline-h-dot,
 .timeline-h-point.active .timeline-h-dot {
   animation: none;
   transform: scale(1.5);
-  box-shadow: 0 0 0 4px var(--point-color, var(--theme-color, #3b82f6)), 0 0 24px var(--point-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 4px var(--point-color, var(--theme-color, #FFE600)), 0 0 24px var(--point-color, var(--theme-color, #FFE600));
 }
 
 .timeline-h-point.active .timeline-h-dot {
   transform: scale(1.6);
-  box-shadow: 0 0 0 5px var(--point-color, var(--theme-color, #3b82f6)), 0 0 30px var(--point-color, var(--theme-color, #3b82f6));
+  box-shadow: 0 0 0 5px var(--point-color, var(--theme-color, #FFE600)), 0 0 30px var(--point-color, var(--theme-color, #FFE600));
 }
 
 /* Tooltip（悬停显示时间+域名） */
@@ -3575,7 +3575,7 @@ body {
 
 .timeline-detail-url a {
   font-size: 12px;
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   text-decoration: none;
   word-break: break-all;
 }
@@ -3596,7 +3596,7 @@ body {
   padding: 3px 10px;
   border-radius: 4px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
 }
 
 /* 阅读深度指示 */
@@ -3849,7 +3849,7 @@ body {
   left: 0;
   right: 0;
   height: 3px;
-  background: linear-gradient(90deg, var(--theme-color, #3b82f6), var(--theme-color-light, #60a5fa));
+  background: linear-gradient(90deg, var(--theme-color, #FFE600), var(--theme-color-light, #FFF07A));
   opacity: 0;
   transition: opacity 0.25s ease;
 }
@@ -3890,7 +3890,7 @@ body {
   padding: 3px 10px;
   border-radius: 10px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
-  color: var(--theme-color-light, #60a5fa);
+  color: var(--theme-color-light, #FFF07A);
   font-weight: 500;
 }
 
@@ -3967,7 +3967,7 @@ body {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  background: linear-gradient(135deg, var(--theme-color, #3b82f6), var(--theme-color-light, #60a5fa));
+  background: linear-gradient(135deg, var(--theme-color, #FFE600), var(--theme-color-light, #FFF07A));
   color: var(--color-brand-on);
   font-size: 14px;
   font-weight: 700;
@@ -4451,7 +4451,7 @@ body {
   width: 40px;
   height: 40px;
   border: 2px solid rgba(var(--theme-color-rgb, 59, 130, 246), 0.2);
-  border-top-color: var(--theme-color, #3b82f6);
+  border-top-color: var(--theme-color, #FFE600);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -6237,7 +6237,7 @@ body {
 /* 保存 / 创建 */
 .category-modal-box .ai-modal-footer .btn-primary {
   min-width: 116px;
-  background: linear-gradient(135deg, var(--theme-color, #3b82f6), var(--theme-color-dark, #2563eb));
+  background: linear-gradient(135deg, var(--theme-color, #FFE600), var(--theme-color-dark, #FFC400));
   border: none;
   color: var(--color-brand-on);
   box-shadow: 0 6px 18px var(--color-brand-subtle), inset 0 1px 0 rgba(255, 255, 255, 0.2);
@@ -6897,7 +6897,7 @@ body {
   font-size: 12px;
   font-family: monospace;
   background: var(--color-bg-surface);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 
 /* 能力卡片网格 */
@@ -6992,9 +6992,9 @@ body {
 }
 
 .qa-starter-btn:hover {
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
   border-style: solid;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.06);
 }
 
@@ -7047,7 +7047,7 @@ body {
 }
 
 .qa-msg.user .qa-msg-avatar {
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   color: #000;
 }
 
@@ -7066,7 +7066,7 @@ body {
 }
 
 .qa-msg.user .qa-msg-content {
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   color: #000;
 }
 
@@ -7106,8 +7106,8 @@ body {
 }
 
 .qa-suggestion-btn:hover {
-  border-color: var(--theme-color, #3b82f6);
-  color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
+  color: var(--theme-color, #FFE600);
 }
 
 .qa-input-area {
@@ -7140,7 +7140,7 @@ body {
   font-size: 11px;
   font-family: monospace;
   background: var(--color-bg-surface);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 
 .qa-data-chip {
@@ -7149,10 +7149,10 @@ body {
   gap: 6px;
   padding: 3px 10px;
   border-radius: 12px;
-  background: color-mix(in srgb, var(--theme-color, #3b82f6) 18%, transparent);
-  border: 1px solid color-mix(in srgb, var(--theme-color, #3b82f6) 40%, transparent);
+  background: color-mix(in srgb, var(--theme-color, #FFE600) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-color, #FFE600) 40%, transparent);
   font-size: 12px;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   font-weight: 600;
 }
 
@@ -7192,7 +7192,7 @@ body {
 
 .qa-input-wrap textarea:focus {
   outline: none;
-  border-color: var(--theme-color, #3b82f6);
+  border-color: var(--theme-color, #FFE600);
 }
 
 .qa-input-wrap textarea::placeholder {
@@ -7225,7 +7225,7 @@ body {
 
 .qa-slash-item:hover,
 .qa-slash-item.active {
-  background: color-mix(in srgb, var(--theme-color, #3b82f6) 12%, transparent);
+  background: color-mix(in srgb, var(--theme-color, #FFE600) 12%, transparent);
 }
 
 .qa-slash-icon {
@@ -7333,7 +7333,7 @@ body {
   left: 0; top: 50%;
   width: 3px; height: 60%;
   border-radius: var(--radius-full);
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   transform: translateY(-50%) scaleY(0);
   transform-origin: center;
   transition: transform var(--duration-normal) var(--ease-spring);
@@ -7343,7 +7343,7 @@ body {
 .nav-item.active:hover { transform: translateX(0); }
 .nav-icon { transition: color var(--duration-fast) var(--ease-default); }
 .nav-item:hover .nav-icon,
-.nav-item.active .nav-icon { color: var(--theme-color-light, #60a5fa); }
+.nav-item.active .nav-icon { color: var(--theme-color-light, #FFF07A); }
 
 /* 品牌图标微光 */
 .brand-icon {
@@ -7401,7 +7401,7 @@ body {
   justify-content: center;
   border-radius: 9px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.12);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   z-index: 1;
   transition: transform var(--duration-normal) var(--ease-default),
               box-shadow var(--duration-normal) var(--ease-default);
@@ -7414,7 +7414,7 @@ body {
 /* 概览/图谱统计卡：4 张卡图标各用一种语义色（对标设计稿） */
 :is(#view-overview, #view-graph) .stats-cards .stat-card:nth-child(1) .stat-icon {
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.14);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 :is(#view-overview, #view-graph) .stats-cards .stat-card:nth-child(2) .stat-icon {
   background: var(--color-success-subtle);
@@ -7515,7 +7515,7 @@ body {
 
 /* 今日行：仅左侧标签用主题色加粗 + 「今日」文字提示，单元格与其他行一致 */
 .heatmap-dlabel.today {
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   font-weight: 700;
 }
 
@@ -7590,7 +7590,7 @@ body {
   left: 0; top: 50%;
   width: 3px; height: 14px;
   border-radius: var(--radius-sm);
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   transform: translateY(-50%);
 }
 
@@ -7614,7 +7614,7 @@ body {
 /* 悬停左侧品牌色条（::after 在 domain-row 已用于 › 箭头，故用 box-shadow 做左条）*/
 .domain-row:hover {
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.08);
-  box-shadow: inset 3px 0 0 var(--theme-color, #3b82f6);
+  box-shadow: inset 3px 0 0 var(--theme-color, #FFE600);
 }
 
 /* ===== 入场节奏：统计卡逐个滑入，图表卡随后 ===== */
@@ -7672,7 +7672,7 @@ body {
 }
 .chart-help-btn:hover {
   background: var(--color-bg-active);
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 
 /* 表格容器 */
@@ -7876,7 +7876,7 @@ body {
   height: 100%;
   width: 0;
   border-radius: 999px;
-  background: var(--theme-color, #3b82f6);
+  background: var(--theme-color, #FFE600);
   transition: width 0.7s var(--ease-out);
 }
 .depth-label {
@@ -7915,7 +7915,7 @@ body {
   margin-bottom: 2px;
   background: rgba(var(--theme-color-rgb, 59, 130, 246), 0.04);
   border-radius: 0 0 8px 8px;
-  border-left: 3px solid var(--theme-color, #3b82f6);
+  border-left: 3px solid var(--theme-color, #FFE600);
 }
 .page-rank-detail.hidden { display: none; }
 .page-detail-inner {
@@ -7978,7 +7978,7 @@ body {
 }
 .page-rank-showall {
   font-size: 12px;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   cursor: pointer;
 }
 .page-rank-showall:hover {
@@ -8022,7 +8022,7 @@ body {
   padding: 10px 16px;
   font-family: 'SF Mono', 'Consolas', 'Monaco', monospace;
   font-size: 14px;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
   text-align: center;
   margin-bottom: 8px;
 }
@@ -8041,7 +8041,7 @@ body {
   content: '•';
   position: absolute;
   left: 0;
-  color: var(--theme-color, #3b82f6);
+  color: var(--theme-color, #FFE600);
 }
 .pvs-help-list strong { color: var(--color-text-primary); }
 

@@ -394,7 +394,7 @@ async function updateBadge() {
         badgeText = `${mins}m`;
       }
       const themeColor = await new Promise(resolve => {
-        chrome.storage.local.get(['themeColor'], r => resolve(r.themeColor || '#3b82f6'));
+        chrome.storage.local.get(['themeColor'], r => resolve(r.themeColor || '#FFE600'));
       });
       chrome.action.setBadgeText({ text: badgeText });
       chrome.action.setBadgeBackgroundColor({ color: themeColor });
@@ -1908,7 +1908,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     'aiProvider': 'dashscope',
     'aiEnabled': false,
     'themeMode': 'dark',
-    'themeColor': '#3b82f6'
+    'themeColor': '#FFE600'
   };
 
   const db = await initDB();
